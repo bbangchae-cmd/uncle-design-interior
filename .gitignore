@@ -1,0 +1,12 @@
+node_modules/
+data/
+dist/
+.env*
+*.sqlite*
+work/
+generated_images/
+output/
+shared/
+scratch/
+library-files/
+.DS_Store

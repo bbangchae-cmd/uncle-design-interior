@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">
+<path fill="#f8f7f4" stroke="#222" stroke-width="2" d="M85 10H217V42H85ZM8 263H292V294H8Z"/>
+<path fill="#fffcf7" stroke="#181818" stroke-width="4" d="M8 262V107H71V50H132V36H292V262ZM71 107V138H113V122H71M217 36V123M238 123H292M242 123V161M242 179V184H292M233 184H216V262M103 262V174H96M76 174H8M54 174V132H8"/>
+<path stroke="#555" fill="none" d="M217 123V102Q238 102 238 123M96 174V194Q76 194 76 174M233 184V202Q216 202 216 184M242 161H260Q260 179 242 179"/>
+<path stroke="white" stroke-width="3" d="M32 262H85M124 262H201M238 262H277M244 36H277M146 36H198"/>
+<g text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold"><text x="150" y="26">발코니</text><text x="150" y="283">발코니</text><text x="156" y="87">주방 / 식당</text><text x="253" y="83">침실3</text><text x="256" y="225">침실2</text><text x="53" y="217">침실1</text><text x="53" y="233">(안방)</text><text x="158" y="215">거실</text><text x="268" y="151">욕실1</text><text x="31" y="155">욕실2</text></g></svg>
