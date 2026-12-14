@@ -30,6 +30,9 @@ import {
   PaintRoller,
   Ruler,
   ListChecks,
+  CalendarDays,
+  Sparkles,
+  Trash2,
 } from "lucide";
 import {
   buildings,
@@ -37,6 +40,7 @@ import {
   processes,
   extras,
   furnitureOptions,
+  furnitureKeys,
   regions,
   quote,
   extraAmount,
@@ -47,6 +51,9 @@ import {
   summaryBreakdown,
   materialGroups,
   materialsMeta,
+  presets,
+  timeline,
+  prepChecklist,
 } from "./model";
 
 const icons = {
@@ -78,6 +85,9 @@ const icons = {
   PaintRoller,
   Ruler,
   ListChecks,
+  CalendarDays,
+  Sparkles,
+  Trash2,
 };
 const draw = () => createIcons({ icons });
 const $ = (s) => document.querySelector(s);
@@ -363,11 +373,12 @@ function materialPickerHTML() {
 ${rows
     .map((row) => {
       const g = materialGroups.find((x) => x.key === row.key);
-      return `<div class="mpRow"><div class="mpHead"><strong>${row.label}</strong><span>${row.changed ? esc(row.name) : "기본 자재 사용"} · ${row.count}${row.unit} 기준${row.applied ? "" : " · 이번 견적 미포함 공정"}</span></div>
+      const off = !row.applied;
+      return `<div class="mpRow${off ? " off" : ""}"><div class="mpHead"><strong>${row.label}</strong><span>${row.changed ? esc(row.name) : "기본 자재 사용"} · ${row.count}${row.unit} 기준${off ? " · 이번 견적 미포함 공정" : ""}</span></div>
 <div class="mpOpts">${g.options
         .map((o, i) => {
           const d = Math.round((o.price - row.basePrice) * 10000 * row.count);
-          return `<button type="button" class="mpOpt${i === row.index ? " on" : ""}${o.base ? " base" : ""}" data-do="mat-${row.key}-${i}" aria-pressed="${i === row.index}" title="${esc(o.name)}"><span class="mpThumb">${o.img ? `<img src="${o.img}" alt="${esc(o.name)} 자재 사진" width="48" height="48" loading="lazy" decoding="async">` : ""}</span><span class="mpTxt"><span class="mpName">${esc(o.name)}</span><em>${matDeltaText(d)}</em></span></button>`;
+          return `<button type="button" class="mpOpt${i === row.index ? " on" : ""}${o.base ? " base" : ""}${off ? " off" : ""}" data-do="mat-${row.key}-${i}" aria-pressed="${i === row.index}"${off ? ' aria-disabled="true" disabled title="부분 시공에서 해당 공정을 고르면 반영됩니다"' : ` title="${esc(o.name)}"`}><span class="mpThumb">${o.img ? `<img src="${o.img}" alt="${esc(o.name)} 자재 사진" width="48" height="48" loading="lazy" decoding="async">` : ""}</span><span class="mpTxt"><span class="mpName">${esc(o.name)}</span><em>${matDeltaText(d)}</em></span></button>`;
         })
         .join("")}</div></div>`;
     })
@@ -478,7 +489,7 @@ function amountEditorHTML(q) {
 </details>`;
 }
 
-let state = {
+const DEFAULT_STATE = {
   building: "아파트",
   area: 30,
   rooms: 3,
@@ -488,7 +499,7 @@ let state = {
   processes: ["wallpaper", "flooring"],
   grade: "표준형",
   style: 0,
-  extras: ["island", "wardrobe", "fridge", "entry"],
+  extras: [...furnitureKeys],
   counts: { fan: 1, wardrobe: 1 },
   // 희망 시공 일정: schedules 의 key + 선택 메모(예: "2027년 3월 초")
   schedule: "",
@@ -497,7 +508,18 @@ let state = {
   overrides: {},
   // 고객이 고른 인기 자재(오늘의집 랭킹): { 자재 key: 옵션 번호 }
   materials: {},
+  // 라이프스타일 추천 프리셋으로 채운 조건이면 그 key (직접 바꾸면 비워집니다)
+  preset: "",
 };
+const freshState = () => ({
+  ...DEFAULT_STATE,
+  extras: [...DEFAULT_STATE.extras],
+  counts: { ...DEFAULT_STATE.counts },
+  processes: [...DEFAULT_STATE.processes],
+  overrides: {},
+  materials: {},
+});
+let state = freshState();
 const OVERRIDE_KEY = "uncle-quote-amount-overrides";
 function readOverrides() {
   try {
@@ -541,6 +563,159 @@ let step = 1;
 // 브라우저 뒤로가기로 되돌리는 중인지 (히스토리 중복 push 방지)
 let restoring = false;
 
+/* ------------------------------------------------------- 이 기기에 조건 저장
+ * 휴대폰에서 아래로 당겨 새로고침하거나, 카톡·문자로 다른 일을 하다 돌아오면
+ * 방금 고른 조건이 사라지던 문제를 없앱니다. 고른 조건·단계·모드를 저장하고,
+ * 다시 열면 그 자리에서 이어서 보여 줍니다.
+ */
+const VIEW_KEY = "uncle-quote-view";
+const sanitizeState = (raw) => {
+  const s = freshState();
+  if (!raw || typeof raw !== "object") return s;
+  s.building = buildings.some((b) => b.key === raw.building)
+    ? raw.building
+    : DEFAULT_STATE.building;
+  s.area = Math.min(80, Math.max(8, Math.round(Number(raw.area) || DEFAULT_STATE.area)));
+  s.rooms = Math.min(5, Math.max(1, Math.round(Number(raw.rooms) || DEFAULT_STATE.rooms)));
+  s.baths = Math.min(3, Math.max(1, Math.round(Number(raw.baths) || DEFAULT_STATE.baths)));
+  s.scope = raw.scope === "partial" ? "partial" : "full";
+  s.region = raw.region === "other" ? "other" : "busan";
+  s.grade = grades.some((g) => g.key === raw.grade) ? raw.grade : DEFAULT_STATE.grade;
+  s.style =
+    Number.isInteger(raw.style) && raw.style >= 0 && raw.style < styles.length ? raw.style : 0;
+  const validExtras = [...extras.map((e) => e.key), ...furnitureKeys];
+  s.extras = Array.isArray(raw.extras)
+    ? raw.extras.filter((k) => validExtras.includes(k))
+    : [...DEFAULT_STATE.extras];
+  s.counts = {};
+  if (raw.counts && typeof raw.counts === "object") {
+    Object.entries(raw.counts).forEach(([k, v]) => {
+      const n = Math.round(Number(v));
+      if (Number.isFinite(n) && n > 0) s.counts[k] = n;
+    });
+  }
+  s.processes = Array.isArray(raw.processes)
+    ? raw.processes.filter((k) => processes.some((p) => p.key === k))
+    : [...DEFAULT_STATE.processes];
+  if (s.scope === "partial" && !s.processes.length) s.processes = ["wallpaper", "flooring"];
+  s.schedule = schedules.some((x) => x.key === raw.schedule) ? raw.schedule : "";
+  s.scheduleNote = typeof raw.scheduleNote === "string" ? raw.scheduleNote.slice(0, 30) : "";
+  s.preset = presets.some((p) => p.key === raw.preset) ? raw.preset : "";
+  s.materials = {};
+  if (raw.materials && typeof raw.materials === "object") {
+    Object.entries(raw.materials).forEach(([k, v]) => {
+      const g = materialGroups.find((x) => x.key === k);
+      if (g && Number.isInteger(v) && v >= 0 && v < g.options.length) s.materials[k] = v;
+    });
+  }
+  return s;
+};
+function readSavedView() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_KEY) || "null");
+    return saved && saved.state && typeof saved.state === "object" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+function saveView() {
+  try {
+    localStorage.setItem(
+      VIEW_KEY,
+      JSON.stringify({ v: 1, mode, step, state: { ...state, overrides: undefined } }),
+    );
+  } catch {
+    /* 저장 공간이 없으면 화면에만 반영합니다. */
+  }
+}
+// 다시 열었을 때: 저장된 조건이 있으면 그 자리에서 이어서 보여 줍니다.
+let restoredHint = "";
+const savedView = readSavedView();
+if (savedView) {
+  const keepOverrides = state.overrides;
+  state = sanitizeState(savedView.state);
+  // 대표님이 맞춰 둔 공정별 금액 조정은 조건 저장과 별도로 유지합니다.
+  state.overrides = keepOverrides;
+  mode = savedView.mode === "detail" ? "detail" : "survey";
+  step = Math.min(5, Math.max(1, Number(savedView.step) || 1));
+  if (step > 1 || state.preset) restoredHint = "지난번에 고른 조건을 불러왔어요";
+}
+
+/* ------------------------------------------------ 플랜 비교함 (최대 3개)
+ * 조건만 저장하고 금액은 열 때마다 지금 단가로 다시 계산합니다.
+ */
+const COMPARE_KEY = "uncle-quote-compare";
+const COMPARE_MAX = 3;
+const planSignature = (s = state) =>
+  JSON.stringify({
+    b: s.building,
+    a: s.area,
+    r: s.rooms,
+    ba: s.baths,
+    sc: s.scope,
+    rg: s.region,
+    g: s.grade,
+    st: s.style,
+    ex: [...(s.extras || [])].sort(),
+    cn: Object.fromEntries(Object.entries(s.counts || {}).sort()),
+    pr: [...(s.processes || [])].sort(),
+    mt: Object.fromEntries(Object.entries(s.materials || {}).sort()),
+  });
+const planState = (s = state) => ({
+  building: s.building,
+  area: s.area,
+  rooms: s.rooms,
+  baths: s.baths,
+  scope: s.scope,
+  region: s.region,
+  grade: s.grade,
+  style: s.style,
+  extras: [...(s.extras || [])],
+  counts: { ...(s.counts || {}) },
+  processes: [...(s.processes || [])],
+  materials: { ...(s.materials || {}) },
+  schedule: s.schedule,
+  scheduleNote: s.scheduleNote,
+  preset: s.preset || "",
+});
+function readCompare() {
+  try {
+    const list = JSON.parse(localStorage.getItem(COMPARE_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((p) => p && p.state).slice(0, COMPARE_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+function writeCompare() {
+  try {
+    localStorage.setItem(COMPARE_KEY, JSON.stringify(compare));
+  } catch {
+    /* 저장 공간이 없으면 화면에만 반영합니다. */
+  }
+}
+let compare = readCompare();
+const planLabel = (s) =>
+  `${s.building} ${s.area}평 · ${s.grade}${s.scope === "partial" ? " · 부분" : ""}`;
+
+/* --------------------------------------- 입주 전 준비 체크리스트(이 기기에 저장) */
+const CHECK_KEY = "uncle-quote-checklist";
+function readChecks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHECK_KEY) || "{}");
+    return saved && typeof saved === "object" ? saved : {};
+  } catch {
+    return {};
+  }
+}
+let checks = readChecks();
+function writeChecks() {
+  try {
+    localStorage.setItem(CHECK_KEY, JSON.stringify(checks));
+  } catch {
+    /* noop */
+  }
+}
+
 /* ---------------------------------------------------------------- 히스토리
  * SPA 라서 단계·모드·모달을 옮겨도 URL 히스토리가 쌓이지 않으면
  * 휴대폰 뒤로가기에서 사이트가 바로 닫힌다. 화면이 바뀔 때마다
@@ -567,14 +742,21 @@ function syncView() {
 }
 function applyView(s) {
   restoring = true;
+  const hadModal = modal.open;
   if (modal.open) modal.close();
+  const prevMode = mode;
+  const prevStep = step;
   mode = s && s.mode === "detail" ? "detail" : "survey";
   step = Math.min(5, Math.max(1, Number(s && s.step) || 1));
   render();
   restoring = false;
-  if (mode === "survey") {
-    const el = step >= 5 ? $("#survey") : $("#survey");
-    el?.scrollIntoView({ behavior: "auto", block: "start" });
+  // 화면(단계·모드)이 실제로 바뀌었을 때만 맨 위로 올린다.
+  // 모달만 닫힌 경우(뒤로가기)에는 보던 위치를 그대로 둔다.
+  if (prevMode !== mode || prevStep !== step) {
+    if (mode === "survey") $("#survey")?.scrollIntoView({ behavior: "auto", block: "start" });
+    else window.scrollTo({ top: 0, behavior: "auto" });
+  } else if (!hadModal && mode === "detail") {
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
 }
 
@@ -593,6 +775,12 @@ const amountOf = (o) =>
   isFurniture(o.key)
     ? furnitureAmount(o, state.counts)
     : extraAmount(o, { ...state, counts: state.counts });
+/** 옵션 카드 가격: 개수를 고를 수 있는 항목은 '대당·조당' 단가로 보여 줍니다. */
+const priceOf = (o) => {
+  const n = o.max ? countOf(o) : 1;
+  const unit = Math.round(amountOf(o) / n / 10000);
+  return `+${unit.toLocaleString("ko-KR")}만${o.max ? " /" + o.unit : ""}`;
+};
 const metaLine = (m) => {
   const region = regions.find((r) => r.key === m.region) || regions[0];
   return `${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)} · 방 ${m.rooms}개 / 욕실 ${m.baths}개 · ${region.label}`;
@@ -685,6 +873,7 @@ ${g.featured ? '<em class="badge">기본 추천</em>' : ""}
 </section>
 <section class="step"><h3><b>3</b> 추가 공정 <small>선택하면 바로 반영</small></h3>
 <div class="optHead">맞춤 가구 옵션 <small>실제 견적서 12. 가구공사 단가</small></div>
+${furnitureHintHTML()}
 <div class="extras">${furnitureOptions.map(extraRow).join("")}</div>
 <div class="optHead">추가 공정 <small>확장·샷시·에어컨·중문·실링팬</small></div>
 <div class="extras">${extras.map(extraRow).join("")}</div>
@@ -695,10 +884,11 @@ ${g.featured ? '<em class="badge">기본 추천</em>' : ""}
 function extraRow(e) {
   const on = state.extras.includes(e.key);
   const n = countOf(e);
-  const price = `+${Math.round(amountOf(e) / 10000).toLocaleString("ko-KR")}만`;
+  const price = priceOf(e);
+  const total = Math.round(amountOf(e) / 10000).toLocaleString("ko-KR");
   const card = `<button type="button" class="extra${on ? " chosen" : ""}" data-do="extra-${e.key}">
 ${I(e.icon)}<span class="exText"><strong>${e.label}</strong><small>${e.note}</small></span>
-<span class="exPrice">${price}${e.max ? " /" + e.unit : ""}</span></button>`;
+<span class="exPrice">${price}</span></button>`;
   if (!e.max) return card;
   return `<div class="extraRow">${card}${
     on
@@ -706,7 +896,7 @@ ${I(e.icon)}<span class="exText"><strong>${e.label}</strong><small>${e.note}</sm
 <button type="button" class="countBtn" data-do="count-${e.key}-down" aria-label="${e.unit}수 줄이기"${n <= 1 ? " disabled" : ""}>−</button>
 <output class="countOut"><b>${n}</b>${e.unit}</output>
 <button type="button" class="countBtn" data-do="count-${e.key}-up" aria-label="${e.unit}수 늘리기"${n >= e.max ? " disabled" : ""}>+</button>
-<small>최대 ${e.max}${e.unit}</small></div>`
+<small>${n > 1 ? `합계 +${total}만 · ` : ""}최대 ${e.max}${e.unit}</small></div>`
       : ""
   }</div>`;
 }
@@ -845,6 +1035,7 @@ ${sheetNotes(q).map((n) => `<p class="notice sub">${n}</p>`).join("")}
     adminOn() ? "headset" : "clipboard-list",
     "action",
   )}</footer>
+${planToolsHTML()}
 <p class="adminOnlyNote${adminOn() ? " on" : ""}">${
     adminOn()
       ? "관리자 로그인 상태입니다. 공정별 금액을 직접 고칠 수 있고, 14개 공정 상세 견적서(집계표·세부 내역서)를 PDF/PNG로 열 수 있습니다."
@@ -884,8 +1075,19 @@ function svCard(action, title, sub, on) {
 <strong>${title}</strong><small>${sub}</small>${on ? `<em class="svTick">${I("check")}</em>` : ""}</button>`;
 }
 
+function presetHTML() {
+  return `<div class="svQ presetQ"><div class="svLabel">추천 프리셋 <small>고민되면 한 번에 시작해 보세요</small></div>
+<div class="presetGrid">${presets
+    .map(
+      (p) => `<button type="button" class="presetCard${state.preset === p.key ? " on" : ""}" data-do="preset-${p.key}">
+${I(p.icon)}<strong>${p.label}</strong><small>${p.tagline}</small></button>`,
+    )
+    .join("")}</div>
+<small class="svHelp">누르면 평수·방·욕실·등급·스타일·옵션이 한 번에 채워지고 예상 견적이 바로 보입니다. 그 뒤에 얼마든지 바꿀 수 있어요.</small></div>`;
+}
+
 function svStep1() {
-  return `<div class="svQ"><div class="svLabel">시공 지역</div>
+  return presetHTML() + `<div class="svQ"><div class="svLabel">시공 지역</div>
 <div class="svChoices two">${regions
     .map((r) =>
       svCard(
@@ -970,7 +1172,14 @@ function svStep4() {
   return `<div class="svQ"><div class="svLabel">추가 공정 <small>선택하면 바로 반영</small></div>
 <div class="extras">${extras.map(extraRow).join("")}</div></div>
 <div class="svQ"><div class="svLabel">맞춤 가구 <small>실제 견적서 12. 가구공사 단가</small></div>
+${furnitureHintHTML()}
 <div class="extras">${furnitureOptions.map(extraRow).join("")}</div></div>`;
+}
+
+/** 부분 시공에서 '주방·가구' 공정을 고르지 않으면 맞춤 가구가 견적에 들어가지 않습니다. */
+function furnitureHintHTML() {
+  if (state.scope !== "partial" || state.processes.includes("furniture")) return "";
+  return `<p class="optHint">부분 시공에서는 <strong class="plain">주방·가구</strong> 공정을 함께 골랐을 때만 맞춤 가구가 견적에 들어갑니다. <button type="button" class="linkBtn" data-do="proc-furniture">주방·가구 공정 추가</button></p>`;
 }
 
 function svProgress(stepNo) {
@@ -1017,24 +1226,31 @@ function svChipsHTML(m) {
 function svResultHTML() {
   const q = quoteData();
   const m = q.meta;
+  const furnitureOn = q.groups.some((g) => g.key === "furniture" && g.active);
   const picked = [
     ...q.extraRows.map((e) => `${e.label}${e.unit ? ` ${e.count}${e.unit}` : ""}`),
-    ...q.furnitureRows.map((f) => `${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}`),
+    ...(furnitureOn
+      ? q.furnitureRows.map((f) => `${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}`)
+      : []),
   ];
   return `<section class="survey svResult" id="survey">
 <div class="svHead"><div><div class="svKicker">간편 설문 결과</div><h2 class="svTitle">${m.building} ${m.area}평, 예상 견적이 나왔습니다</h2></div></div>
 ${svChipsHTML(m)}
 ${picked.length ? `<p class="svExtras">추가 선택 · ${picked.map(esc).join(" / ")}</p>` : ""}
+${presetResultHTML()}
 <div class="svHero">
 <div class="svHeroMain"><span class="svKicker">대표 인테리어 예상 총액</span><strong data-total>${won(q.total)}</strong><small>VAT 별도 · <span data-korean>${q.korean}</span></small></div>
 ${badgeHTML(q)}
 </div>
 <div class="svCtas">${B("consult", "무료 방문 실측 상담 신청", "headset", "dark action")}${adminOn() ? B("mode-detail", "공정별로 자세히 보기", "sliders-horizontal", "action") : ""}</div>
+${planToolsHTML()}
 ${adminOn() ? adminBreakdownHTML(q) : ""}
 <div class="svStack">
 <div class="svPanel svPanelWide"><h3>${I("list-checks")}포함 공정 &amp; 주요 적용 자재</h3>
 <div id="inclPanel">${includedHTML(q)}</div>
 <p class="svNote">${esc(m.grade)} · ${esc(styles[state.style])} 기준 예시이며, 자재 색상·모델은 상담에서 확정합니다.</p></div>
+${timelineHTML(q)}
+${checklistHTML(q)}
 </div>
 ${materialPickerHTML()}
 <p class="notice svNotice">※ 상세 공정별 세부 견적서는 현장 방문 실측 및 전문 상담 후 제공됩니다.</p>
@@ -1044,6 +1260,48 @@ ${galleryHTML()}
 </section>`;
 }
 
+/** 프리셋으로 채운 결과임을 밝히고, 직접 고르는 길을 남깁니다. */
+function presetResultHTML() {
+  const p = presets.find((x) => x.key === state.preset);
+  if (!p) return "";
+  return `<div class="svBanner preset">${I("sparkles")}<div class="svBannerText"><strong>${p.label} 프리셋으로 채운 조건이에요</strong><span>${p.note}</span></div><button type="button" class="svBannerBtn" data-do="sv-edit">조건 바꾸기</button></div>`;
+}
+
+/** 비교함 담기 / 비교함 열기 */
+function planToolsHTML() {
+  const sig = planSignature();
+  const saved = compare.some((p) => p.sig === sig);
+  return `<div class="planTools">
+<button type="button" class="planSave${saved ? " on" : ""}" data-do="plan-save">${I(saved ? "check" : "sparkles")}${saved ? "비교함에 담았어요" : "비교함에 담기"}</button>
+<button type="button" class="planOpen" data-do="plan-open">${I("columns-2")}비교함 ${compare.length}/${COMPARE_MAX}</button>
+</div>`;
+}
+
+/** 예상 공정 일정 (주차별 순서) */
+function timelineHTML(q) {
+  const t = timeline(q);
+  return `<div class="svPanel svPanelWide" id="tlPanel"><h3>${I("calendar-days")}예상 공정 일정 <small>${esc(t.label)} · ${t.phases.length}단계</small></h3>
+<ol class="tlList">${t.phases
+    .map(
+      (p) => `<li class="tlItem"><span class="tlWhen">${esc(p.when)}</span><div class="tlBody"><strong>${esc(p.label)}</strong><span>${esc(p.note)}</span></div></li>`,
+    )
+    .join("")}</ol>
+<p class="svNote">※ 순서와 기간은 현장 여건·자재 수급에 따라 조정될 수 있습니다. 상담에서 날짜를 확정합니다.</p></div>`;
+}
+
+/** 입주 전 준비 체크리스트 (체크 상태는 이 기기에 저장) */
+function checklistHTML(q) {
+  const items = prepChecklist(q);
+  const done = items.filter((i) => checks[i.id]).length;
+  return `<div class="svPanel svPanelWide" id="ckPanel"><h3>${I("clipboard-list")}입주 전 준비 체크리스트 <small><span data-ck-count>${done}</span>/${items.length} 완료</small></h3>
+<div class="ckList">${items
+    .map(
+      (i) => `<label class="ckRow${checks[i.id] ? " on" : ""}"><input type="checkbox" data-check="${i.id}"${checks[i.id] ? " checked" : ""}><span class="ckBody"><strong>${esc(i.label)}</strong><small>${esc(i.note)}</small></span><span class="ckWhen">${esc(i.when)}</span></label>`,
+    )
+    .join("")}</div>
+<p class="svNote">체크한 항목은 이 기기에 저장됩니다. 행위허가·엘리베이터 사용 같은 관리사무소 일은 삼촌이 함께 챙겨 드립니다.</p></div>`;
+}
+
 function render() {
   const q = quoteData();
   const survey = mode === "survey";
@@ -1051,17 +1309,31 @@ function render() {
     headerHTML() +
     `<main class="${survey ? "surveyMain" : ""}">${
       survey
-        ? surveyHTML() +
+        ? restoredBannerHTML() +
+          surveyHTML() +
           (step < 5
             ? `<section class="survey svCases" id="cases">${casesInner()}</section>`
             : "")
-        : asideHTML() + simHTML() + estimateHTML(q)
+        : restoredBannerHTML() + asideHTML() + simHTML() + estimateHTML(q)
     }</main>` +
     footerHTML() +
     (survey ? "" : `<div class="bar" id="bar">${barHTML(q)}</div>`);
   draw();
   bindArea();
   bindSheet();
+  saveView();
+}
+
+/** 저장된 조건을 불러왔을 때만 보이는 안내 (새로고침·재방문 대비) */
+function restoredBannerHTML() {
+  if (!restoredHint || state.preset) return "";
+  return `<div class="svBanner" role="status">${I("sparkles")}<div class="svBannerText"><strong>${esc(restoredHint)}</strong><span>이 기기에 저장된 조건으로 이어서 계산했습니다.</span></div><button type="button" class="svBannerBtn" data-do="sv-restart">처음부터</button><button type="button" class="svBannerX" data-do="banner-close" aria-label="안내 닫기">${I("x")}</button></div>`;
+}
+
+/** 고객이 조건을 직접 바꾸면 프리셋 표시·복원 안내는 더 이상 맞지 않으므로 지웁니다. */
+function edited() {
+  state.preset = "";
+  restoredHint = "";
 }
 
 function paint() {
@@ -1079,8 +1351,7 @@ function paint() {
     const key = (el.dataset.do || "").replace("extra-", "");
     const o = optionOf(key);
     const price = el.querySelector(".exPrice");
-    if (o && price)
-      price.textContent = `+${Math.round(amountOf(o) / 10000).toLocaleString("ko-KR")}만${o.max ? " /" + o.unit : ""}`;
+    if (o && price) price.textContent = priceOf(o);
   });
   document.querySelectorAll("[data-do^='area-']").forEach((el) => {
     el.classList.toggle("chosen", el.dataset.do === "area-" + state.area);
@@ -1628,6 +1899,7 @@ function menu() {
       B("mode-survey", "1분 예상 견적") +
       B("scroll-calc", "견적 자세히 계산하기") +
       B("scroll-cases", "시공 사례") +
+      B("plan-open", `플랜 비교함 ${compare.length}/${COMPARE_MAX}`, "columns-2") +
       B("consult", "상담 신청") +
       (adminOn() ? B("download", "상세 견적서 (관리자 전용)") : "") +
       B("save", "내 프로젝트") +
@@ -1890,6 +2162,138 @@ function refreshTotals() {
 const amountField = (target) =>
   target instanceof Element ? target.closest("[data-amt]") : null;
 
+/* ───────────────────────── 화면 피드백 · 모달 · 비교함 · 프리셋 ───────── */
+let toastTimer = 0;
+function toast(text) {
+  let el = $("#toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.className = "toast";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("on"), 2400);
+}
+
+/** 히스토리에 남긴 모달 칸을 되돌리지 않고 닫을 때(다른 화면으로 이동 등) */
+function closeModal() {
+  if (!modal.open) return;
+  modal.dataset.noBack = "1";
+  modal.close();
+}
+
+function showCompare() {
+  show("플랜 비교함", compareHTML(), true, "cmpDialog");
+}
+
+function savePlan() {
+  const sig = planSignature();
+  const at = new Date().toISOString();
+  const i = compare.findIndex((p) => p.sig === sig);
+  if (i >= 0) {
+    compare = compare.map((p, k) => (k === i ? { ...p, at } : p));
+    writeCompare();
+    render();
+    toast("이미 비교함에 담긴 조건이에요");
+    return;
+  }
+  if (compare.length >= COMPARE_MAX) {
+    toast(`비교함은 ${COMPARE_MAX}개까지 담을 수 있어요. 하나를 빼고 담아 주세요`);
+    showCompare();
+    return;
+  }
+  compare = [...compare, { sig, at, state: planState(), label: planLabel(state) }];
+  writeCompare();
+  render();
+  toast(`비교함에 담았어요 (${compare.length}/${COMPARE_MAX})`);
+}
+
+function removePlan(i) {
+  compare = compare.filter((_, k) => k !== i);
+  writeCompare();
+  render();
+  if (modal.open) showCompare();
+  else toast("비교함에서 뺐어요");
+}
+
+function loadPlan(i) {
+  const plan = compare[i];
+  if (!plan) return;
+  const prevOverrides = state.overrides;
+  state = sanitizeState(plan.state);
+  state.overrides = prevOverrides;
+  writeMaterials();
+  room = 0;
+  mode = "survey";
+  step = 5;
+  restoredHint = "";
+  closeModal();
+  pushView();
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  toast("비교함의 조건을 불러왔어요");
+}
+
+function applyPreset(key) {
+  const p = presets.find((x) => x.key === key);
+  if (!p) return;
+  const prevOverrides = state.overrides;
+  state = sanitizeState({ ...state, ...p.input, preset: p.key });
+  state.overrides = prevOverrides;
+  state.materials = { ...(p.input.materials || {}) };
+  writeMaterials();
+  room = 0;
+  mode = "survey";
+  step = 5;
+  restoredHint = "";
+  pushView();
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  toast(`${p.label} 프리셋으로 조건을 채웠어요`);
+}
+
+function compareHTML() {
+  if (!compare.length)
+    return `<div class="cmpEmpty">${I("columns-2")}<p>아직 담은 플랜이 없습니다. 결과 화면에서 <b class="plain">이 조건 비교함에 담기</b>를 누르면 최대 ${COMPARE_MAX}개까지 나란히 비교할 수 있습니다.</p></div>`;
+  const plans = compare.map((p) => ({ p, q: quote({ ...p.state, overrides: {} }) }));
+  const min = Math.min(...plans.map((x) => x.q.total));
+  return `<p class="cmpLead">총액·공사기간·옵션을 나란히 비교합니다. 금액은 지금 단가로 다시 계산했고, VAT 별도입니다.</p>
+<div class="cmpGrid">${plans
+    .map(({ p, q }, i) => {
+      const m = q.meta;
+      const furnitureOn = q.groups.some((g) => g.key === "furniture" && g.active);
+      const extrasTxt =
+        [
+          ...q.extraRows.map((e) => `${e.label}${e.unit ? ` ${e.count}${e.unit}` : ""}`),
+          ...(furnitureOn ? q.furnitureRows.map((f) => f.label) : []),
+        ].join(" · ") || "없음";
+      const mats =
+        q.meta.materials
+          .filter((r) => r.changed && r.applied)
+          .map((r) => `${r.label} ${r.name}`)
+          .join(" · ") || "기본 자재";
+      return `<article class="cmpCard${q.total === min ? " best" : ""}">
+<div class="cmpTop"><strong>${esc(planLabel(p.state))}</strong>${q.total === min && plans.length > 1 ? '<span class="cmpBest">최저가</span>' : ""}<button type="button" class="cmpDel" data-do="plan-del-${i}" aria-label="이 플랜 빼기">${I("trash-2")}</button></div>
+<div class="cmpTotal">${won(q.total)}${plans.length > 1 && q.total !== min ? `<small>최저가보다 + ${num(q.total - min)}원</small>` : ""}</div>
+<div class="cmpRows">
+<div><span>조건</span><strong>${esc(m.building)} ${m.area}평(${m.m2}㎡) · 방 ${m.rooms} / 욕실 ${m.baths}</strong></div>
+<div><span>범위</span><strong>${scopeLabel(m.scope)} · ${esc(m.grade)} · ${esc(styles[p.state.style] ?? "")}</strong></div>
+<div><span>공사 기간</span><strong>${esc(q.duration.label)}</strong></div>
+<div><span>지역</span><strong>${esc((regions.find((r) => r.key === m.region) || regions[0]).label)}</strong></div>
+<div><span>추가 옵션</span><strong>${esc(extrasTxt)}</strong></div>
+<div><span>선택 자재</span><strong>${esc(mats)}</strong></div>
+</div>
+<div class="cmpBtns"><button type="button" class="dark" data-do="plan-load-${i}">이 조건 불러오기</button></div>
+</article>`;
+    })
+    .join("")}</div>
+<p class="svNote">※ 비교 금액은 모두 예상치이며, 정확한 금액은 방문 실측 후 확정됩니다.</p>`;
+}
+
 document.addEventListener("input", (e) => {
   const note =
     e.target instanceof Element ? e.target.closest("[data-schedule-note]") : null;
@@ -1904,6 +2308,19 @@ document.addEventListener("input", (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  const ck = e.target instanceof Element ? e.target.closest("[data-check]") : null;
+  if (ck) {
+    checks[ck.dataset.check] = ck.checked;
+    writeChecks();
+    ck.closest(".ckRow")?.classList.toggle("on", ck.checked);
+    const panel = ck.closest("#ckPanel");
+    if (panel) {
+      const done = [...panel.querySelectorAll("[data-check]")].filter((x) => x.checked).length;
+      const out = panel.querySelector("[data-ck-count]");
+      if (out) out.textContent = String(done);
+    }
+    return;
+  }
   const el = amountField(e.target);
   if (!el) return;
   setAmountOverride(el.dataset.amt, el.value);
@@ -1916,31 +2333,53 @@ document.onclick = (e) => {
   if (!el) return;
   const action = el.dataset.do;
   const n = +action.match(/-(\d+)$/)?.[1];
+  /* ── 신기능: 추천 프리셋 · 플랜 비교함 ── */
+  if (action.startsWith("preset-")) return applyPreset(action.slice(7));
+  if (action === "banner-close") {
+    restoredHint = "";
+    return render();
+  }
+  if (action === "sv-edit") {
+    step = 1;
+    pushView();
+    render();
+    return $("#survey")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (action === "plan-save") return savePlan();
+  if (action === "plan-open") return showCompare();
+  if (action.startsWith("plan-del-")) return removePlan(n);
+  if (action.startsWith("plan-load-")) return loadPlan(n);
   if (action.startsWith("building-")) {
+    edited();
     state.building = buildings[n].key;
     return render();
   }
   if (action.startsWith("area-")) {
+    edited();
     state.area = +action.slice(5);
     return render();
   }
   if (action.startsWith("rooms-")) {
+    edited();
     state.rooms = n;
     return render();
   }
   if (action.startsWith("baths-")) {
+    edited();
     state.baths = n;
     return render();
   }
   if (action.startsWith("grade-")) {
+    edited();
     state.grade = grades[n].key;
     return render();
   }
   if (action.startsWith("style-")) {
+    edited();
     state.style = n;
     room = 0;
     render();
-    if (modal.open) modal.close();
+    if (modal.open) closeModal();
     return;
   }
   if (action.startsWith("schedule-")) {
@@ -1948,10 +2387,15 @@ document.onclick = (e) => {
     return render();
   }
   if (action.startsWith("proc-")) {
+    edited();
     const key = action.slice(5);
-    state.processes = state.processes.includes(key)
-      ? state.processes.filter((k) => k !== key)
-      : [...state.processes, key];
+    const on = state.processes.includes(key);
+    const next = on ? state.processes.filter((k) => k !== key) : [...state.processes, key];
+    if (!next.length) {
+      toast("부분 시공은 공정을 하나 이상 골라야 합니다");
+      return;
+    }
+    state.processes = next;
     return render();
   }
   if (action.startsWith("work-")) {
@@ -1965,6 +2409,7 @@ document.onclick = (e) => {
     return refreshMaterials();
   }
   if (action.startsWith("extra-")) {
+    edited();
     const key = action.slice(6);
     const e = optionOf(key);
     const on = state.extras.includes(key);
@@ -1973,6 +2418,7 @@ document.onclick = (e) => {
     return render();
   }
   if (action.startsWith("count-")) {
+    edited();
     const [, key, dir] = action.match(/^count-(.+)-(up|down)$/) || [];
     const e = optionOf(key);
     if (!e?.max) return;
@@ -1981,6 +2427,7 @@ document.onclick = (e) => {
     return render();
   }
   if (action.startsWith("region-")) {
+    edited();
     state.region = action.slice(7) === "other" ? "other" : "busan";
     return render();
   }
@@ -1992,20 +2439,21 @@ document.onclick = (e) => {
     case "close":
       return modal.close();
     case "home":
-      modal.close();
+      closeModal();
       mode = "survey";
       step = 1;
+      restoredHint = "";
       syncView();
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     case "mode-survey":
-      modal.close();
+      closeModal();
       mode = "survey";
       pushView();
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     case "mode-detail":
-      modal.close();
+      closeModal();
       mode = "detail";
       pushView();
       render();
@@ -2027,11 +2475,19 @@ document.onclick = (e) => {
       pushView();
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
-    case "sv-restart":
+    case "sv-restart": {
+      const prevOverrides = state.overrides;
+      state = freshState();
+      state.overrides = prevOverrides;
+      writeMaterials();
+      room = 0;
+      mode = "survey";
       step = 1;
+      restoredHint = "";
       pushView();
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
+    }
     case "scroll-calc":
       modal.close();
       if (mode !== "detail") {
@@ -2051,9 +2507,11 @@ document.onclick = (e) => {
     case "scroll-estimate":
       return $("#estimate")?.scrollIntoView({ behavior: "smooth", block: "start" });
     case "scope-full":
+      edited();
       state.scope = "full";
       return render();
     case "scope-partial":
+      edited();
       state.scope = "partial";
       if (!state.processes.length) state.processes = ["wallpaper", "flooring"];
       return render();
@@ -2140,6 +2598,10 @@ document.addEventListener("keydown", (e) => {
 
 // 모달이 닫힐 때(ESC·배경·닫기 버튼) 쌓아 둔 히스토리 한 칸을 되돌린다
 modal.addEventListener("close", () => {
+  if (modal.dataset.noBack) {
+    delete modal.dataset.noBack;
+    return;
+  }
   if (restoring) return;
   if (history.state && history.state.d) {
     try {
@@ -2148,6 +2610,15 @@ modal.addEventListener("close", () => {
       /* noop */
     }
   }
+});
+
+// 모달 바깥(어두운 배경)을 눌러도 닫힙니다. 휴대폰에서 작은 X를 찾지 않아도 되도록.
+modal.addEventListener("click", (e) => {
+  if (e.target !== modal) return;
+  const r = modal.getBoundingClientRect();
+  const inside =
+    e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  if (!inside) modal.close();
 });
 
 // 브라우저/폰 뒤로가기: 모달 닫기 → 결과→4→3→2→1 단계로 자연스럽게 되돌아간다

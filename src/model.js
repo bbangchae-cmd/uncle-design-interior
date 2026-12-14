@@ -184,7 +184,7 @@ export const extras = [
     key: "insulation",
     label: "확장·단열 (아이소핑크)",
     stage: 5,
-    note: "확장부 구조 변경 + 아이소핑크 30T · 기본 550만 원",
+    note: "확장부 구조 변경 + 아이소핑크 30T + 난방 이설",
     icon: "expand",
   },
   {
@@ -1144,13 +1144,16 @@ export function extraCount(extra, counts) {
   );
 }
 
-/** 추가 공정 1개를 골랐을 때 늘어나는 금액(등급·개수 반영). */
+/**
+ * 추가 공정 1개를 골랐을 때 늘어나는 금액(등급·개수 반영).
+ * 한 추가 공정이 여러 공정(예: 확장·단열 → 5.목공 + 13.설비)에 내역을 남기므로
+ * 14개 공정 전체를 훑어 그 추가 공정으로 생긴 금액을 모두 더합니다.
+ * (고객 화면의 '+546만' 같은 표시 금액이 실제 총액 증가분과 항상 같도록.)
+ */
 export function extraAmount(extra, input = {}) {
   const area = Math.min(200, Math.max(1, Math.round(Number(input.area) || 1)));
   const gi = gradeIndex(input.grade);
   const def = extras.find((e) => e.key === extra.key) || extra;
-  const stage = stages.find((s) => s.no === def.stage);
-  if (!stage?.add) return 0;
   const ctx = {
     area,
     gi,
@@ -1163,7 +1166,10 @@ export function extraAmount(extra, input = {}) {
     picked: processes.map((p) => p.key).filter((k) => (input.processes || []).includes(k)),
     has: (k) => k === def.key,
   };
-  return stage.add(ctx).reduce((sum, l) => sum + l.amount, 0);
+  return stages.reduce((sum, stage) => {
+    if (!stage.add) return sum;
+    return sum + stage.add(ctx).reduce((s, l) => s + l.amount, 0);
+  }, 0);
 }
 
 const DIGIT = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
@@ -1246,6 +1252,291 @@ export const WARRANTY = {
   label: "시공 완료 후 1년 무상 A/S 보증",
   detail: "표준 기준 · 공정·자재별 보증 기간은 계약서에 명시",
 };
+
+/**
+ * 라이프스타일 추천 프리셋: 처음 온 고객이 막막할 때 한 번에 조건을 채웁니다.
+ * 네 곳 모두 실제 견적 계산이 그대로 돌아가는 값만 담습니다(테스트로 검증).
+ */
+export const presets = [
+  {
+    key: "honeymoon",
+    label: "신혼부부 가성비",
+    tagline: "24평 · 실속형 · 붙박이장+냉장고장",
+    note: "꼭 필요한 공정과 수납만 담은 24평 신혼집",
+    icon: "wallet",
+    input: {
+      area: 24,
+      rooms: 2,
+      baths: 1,
+      grade: "실속형",
+      style: 1,
+      scope: "full",
+      building: "아파트",
+      extras: ["wardrobe", "fridge"],
+      counts: { wardrobe: 1 },
+      processes: [],
+      materials: {},
+    },
+  },
+  {
+    key: "family",
+    label: "아이 있는 집 수납형",
+    tagline: "34평 · 표준형 · 붙박이장 3조",
+    note: "수납을 넉넉히, 방 4개·욕실 2개 가족형",
+    icon: "box",
+    input: {
+      area: 34,
+      rooms: 4,
+      baths: 2,
+      grade: "표준형",
+      style: 0,
+      scope: "full",
+      building: "아파트",
+      extras: ["wardrobe", "entry", "fridge"],
+      counts: { wardrobe: 3 },
+      processes: [],
+      materials: {},
+    },
+  },
+  {
+    key: "hotel",
+    label: "호텔식 프리미엄",
+    tagline: "39평 · 고급형 · 아일랜드+에어컨",
+    note: "고급 자재와 시스템에어컨까지 갖춘 39평",
+    icon: "air-vent",
+    input: {
+      area: 39,
+      rooms: 3,
+      baths: 2,
+      grade: "고급형",
+      style: 2,
+      scope: "full",
+      building: "아파트",
+      extras: ["island", "aircon", "sash", "door"],
+      counts: { fan: 0 },
+      processes: [],
+      materials: {},
+    },
+  },
+  {
+    key: "refresh",
+    label: "도배·바닥만 빠르게",
+    tagline: "24평 · 부분 시공 · 1주 전후",
+    note: "이사 전 도배·바닥·필름만 새로 하는 부분 시공",
+    icon: "paint-roller",
+    input: {
+      area: 24,
+      rooms: 2,
+      baths: 1,
+      grade: "실속형",
+      style: 4,
+      scope: "partial",
+      building: "아파트",
+      extras: [],
+      counts: {},
+      processes: ["wallpaper", "flooring", "film"],
+      materials: {},
+    },
+  },
+];
+
+/**
+ * 예상 공정 타임라인: 고른 시공 범위(활성 공정)에 맞는 순서와 주차를 계산합니다.
+ * 금액에는 영향을 주지 않고, 견적서의 예상 공사 기간을 공정 순서로 풀어 보여 줍니다.
+ */
+const TIMELINE_PHASES = [
+  {
+    key: "demolish",
+    label: "철거·가설",
+    note: "내부 철거, 폐기물 반출, 엘리베이터·동선 보양",
+    needs: ["demolition"],
+    weight: 2,
+  },
+  {
+    key: "rough",
+    label: "설비·전기",
+    note: "급·배수 배관 이설, 전선·다운라이트 배선",
+    needs: ["facility", "electric"],
+    weight: 3,
+  },
+  {
+    key: "window",
+    label: "창호·도어",
+    note: "샷시 교체, 문틀·도어 설치",
+    needs: ["window", "door"],
+    weight: 3,
+  },
+  {
+    key: "wet",
+    label: "타일·욕실",
+    note: "욕실 방수·타일, 도기·수전 설치, 타일 줄눈",
+    needs: ["tile", "bath"],
+    weight: 4,
+  },
+  {
+    key: "carpentry",
+    label: "목공·필름",
+    note: "몰딩·걸레받이, 확장부 마감, 필름 시공",
+    needs: ["carpentry", "film"],
+    weight: 3,
+  },
+  {
+    key: "finish",
+    label: "도배·바닥",
+    note: "도장, 도배, 마루 시공",
+    needs: ["paint", "wallpaper", "flooring"],
+    weight: 3,
+  },
+  {
+    key: "furniture",
+    label: "가구·마감",
+    note: "주방·붙박이장 설치, 조명·수전 최종 조정",
+    needs: ["furniture"],
+    weight: 3,
+  },
+  {
+    key: "check",
+    label: "최종 점검·입주청소",
+    note: "누수·하자 점검, 입주청소, A/S 안내",
+    needs: [],
+    weight: 1,
+  },
+];
+
+/** quote() 결과에서 고른 시공 범위에 맞는 공정 타임라인을 만듭니다. */
+export function timeline(q) {
+  const active = new Set((q?.groups || []).filter((g) => g.active).map((g) => g.key));
+  const phases = TIMELINE_PHASES.filter(
+    (p) => p.needs.length === 0 || p.needs.some((k) => active.has(k)),
+  );
+  const days = Math.max(2, Math.round(q?.duration?.days || 14));
+  const totalWeight = phases.reduce((s, p) => s + p.weight, 0) || 1;
+  // 공정별 일수를 합이 전체 일수와 정확히 맞도록 배분합니다(마지막 주차만 혼자 늘어나지 않게).
+  const raw = phases.map((p) => (p.weight / totalWeight) * days);
+  const shares = raw.map((v) => Math.max(1, Math.floor(v)));
+  let left = days - shares.reduce((s, v) => s + v, 0);
+  const order = raw
+    .map((v, i) => ({ i, frac: v - Math.floor(v) }))
+    .sort((a, b) => b.frac - a.frac);
+  let k = 0;
+  while (left > 0 && order.length) {
+    shares[order[k % order.length].i] += 1;
+    left -= 1;
+    k += 1;
+  }
+  while (left < 0) {
+    const big = shares.indexOf(Math.max(...shares));
+    if (shares[big] <= 1) break;
+    shares[big] -= 1;
+    left += 1;
+  }
+  let acc = 0;
+  const rows = phases.map((p, i) => {
+    const startDay = acc + 1;
+    acc += shares[i];
+    return { ...p, startDay, endDay: acc };
+  });
+  const byDay = days <= 10;
+  return {
+    days,
+    unit: byDay ? "일" : "주",
+    label: q?.duration?.label || `약 ${days}일`,
+    phases: rows.map((p) => ({
+      key: p.key,
+      label: p.label,
+      note: p.note,
+      when: byDay
+        ? p.startDay === p.endDay
+          ? `${p.startDay}일차`
+          : `${p.startDay}~${p.endDay}일차`
+        : (() => {
+            const a = Math.ceil(p.startDay / 7);
+            const b = Math.ceil(p.endDay / 7);
+            return a === b ? `${a}주차` : `${a}~${b}주차`;
+          })(),
+    })),
+  };
+}
+
+/**
+ * 입주 전 준비 체크리스트: 고른 조건(확장·샷시·에어컨 등)에 맞춰 필요한 준비만 남깁니다.
+ * id 는 저장(localStorage)용 고정 키입니다.
+ */
+export function prepChecklist(q) {
+  const active = new Set((q?.groups || []).filter((g) => g.active).map((g) => g.key));
+  const extrasOn = new Set(q?.meta?.extras || []);
+  const items = [];
+  if (extrasOn.has("insulation"))
+    items.push({
+      id: "permit",
+      when: "공사 2주 전",
+      label: "발코니 확장 행위허가·입주민 동의서",
+      note: "관리사무소 별도 실비(엘리베이터 사용료 등)도 함께 확인",
+    });
+  items.push(
+    {
+      id: "mgmt",
+      when: "공사 1주 전",
+      label: "관리사무소 공사 신고·엘리베이터 사용 신청",
+      note: "보양 작업과 사용료 안내를 받아 두세요",
+    },
+    {
+      id: "waste",
+      when: "공사 1주 전",
+      label: "폐기물 배출 스티커·수수료 확인",
+      note: "5톤 차량 진입 동선과 주차 위치 확인",
+    },
+    {
+      id: "dispose",
+      when: "철거 전",
+      label: "기존 가구·가전 처분 계획",
+      note: "철거 시작 전에 반출해야 공정이 늦어지지 않습니다",
+    },
+  );
+  if (extrasOn.has("sash"))
+    items.push({
+      id: "sash",
+      when: "창호 공사 전",
+      label: "발코니 짐 정리·샷시 교체 일정 조율",
+      note: "창호 교체일에는 발코니를 비워 두세요",
+    });
+  if (extrasOn.has("aircon"))
+    items.push({
+      id: "aircon",
+      when: "설비 공사 전",
+      label: "에어컨 실외기 자리·배관 위치 확인",
+      note: "단내림 위치와 실외기 거치대를 미리 정합니다",
+    });
+  items.push(
+    {
+      id: "clean",
+      when: "마감 1주 전",
+      label: "입주청소 예약",
+      note: "보통 1~2일 걸리므로 마감일과 맞춰 예약",
+    },
+    {
+      id: "move",
+      when: "마감 후",
+      label: "이사일·가구 반입일 확정",
+      note: "도배·마루 마감 뒤 2~3일 두면 안전합니다",
+    },
+    {
+      id: "fee",
+      when: "이사 전",
+      label: "관리비·장기수선충당금 정산",
+      note: "관리사무소에서 미리 정산서를 받아 두세요",
+    },
+  );
+  if (active.has("furniture"))
+    items.push({
+      id: "measure",
+      when: "가구 발주 전",
+      label: "주방·붙박이장 실측 치수 확인",
+      note: "냉장고·인덕션 등 가전 모델과 치수를 알려 주세요",
+    });
+  return items;
+}
+
 
 function normalize(input = {}) {
   const area = Math.min(200, Math.max(1, Math.round(Number(input.area) || 1)));

@@ -1269,7 +1269,7 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 .svBucketTotal strong{font-size:1.16em;color:#312e81;font-weight:850}
 .svNote{margin-top:.6em;font-size:.76em;color:#6b7280;line-height:1.45}
 .svNotice{margin:0 0 14px}
-.svCtas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.svCtas{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .svCtas .action{width:100%;font-size:1.04em;font-weight:800}
 .svRestart{margin:.7em 0 0;text-align:center}
 .svRestart button{border:0;background:none;color:#6b7280;font-size:.8em;font-weight:700;padding:.4em .8em}
@@ -1356,3 +1356,182 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
   .svStickyTotal strong { font-size: 17px; font-weight: 850; color: #0f172a; letter-spacing: -0.02em; }
   .svSticky .dark { background: #1f2937; color: #fff; border-color: #1f2937; padding: 0.7em 1.1em; font-weight: 800; white-space: nowrap; }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   2026-12-15 야간 개선: 프리셋 · 플랜 비교함 · 공정 일정 · 준비 체크리스트
+   ══════════════════════════════════════════════════════════════════ */
+/* 공통 안내 배너 (저장된 조건 복원 / 프리셋 안내) */
+.svBanner{grid-column:1/-1;display:flex;align-items:center;gap:10px;background:#f5f3ff;border:1px solid #ddd8f7;border-radius:12px;padding:10px 12px;margin:0 0 12px;color:#312e81}
+.svBanner>svg{flex:none;width:1.25em;height:1.25em;color:#4338ca}
+.svBannerText{display:flex;flex-direction:column;gap:1px;flex:1 1 auto;min-width:0}
+.svBannerText strong{font-size:.88em;font-weight:800;letter-spacing:-.02em;color:#312e81;word-break:keep-all}
+.svBannerText span{font-size:.76em;color:#4b5563;line-height:1.4;font-weight:500;word-break:keep-all}
+.svBannerBtn{flex:none;font-size:.78em;font-weight:800;padding:.5em .8em;border-radius:9px;border:1px solid #c7c0ee;background:#fff;color:#3730a3;min-height:36px}
+.svBannerX{flex:none;padding:.35em;border:0;background:none;color:#6b7280;border-radius:8px}
+.svBannerX svg{width:1em;height:1em}
+.svBanner.preset{background:#f8fafc;border-color:#e2e8f0;color:#0f172a}
+.svBanner.preset>svg{color:#b45309}
+
+/* 추천 프리셋 */
+.presetQ{margin-bottom:1.3em}
+.presetGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.presetCard{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 12px 11px;border:1.5px solid #e2e8f0;border-radius:13px;background:#fff;text-align:left;font-weight:600;min-height:76px}
+.presetCard svg{width:1.1em;height:1.1em;color:#4338ca;flex:none}
+.presetCard strong{font-size:.86em;font-weight:850;letter-spacing:-.03em;color:#111827;line-height:1.25}
+.presetCard small{font-size:.72em;color:#4b5563;font-weight:600;line-height:1.35;word-break:keep-all}
+.presetCard:hover{border-color:#b9b7d4}
+.presetCard.on{border-color:#3730a3;background:#f5f3ff;box-shadow:0 0 0 1px #3730a3 inset}
+
+/* 플랜 비교함 */
+.planTools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.planTools button{flex:1 1 160px;display:inline-flex;align-items:center;justify-content:center;gap:.4em;font-size:.84em;font-weight:800;padding:.7em .9em;border-radius:11px;min-height:44px}
+.planSave{border:1.5px solid #c7c0ee;color:#3730a3;background:#fff}
+.planSave.on{border-color:#41603a;background:#eef5e9;color:#2f5727}
+.planOpen{border:1px solid #e2e8f0;color:#374151;background:#f8fafc}
+.cmpDialog{width:min(1080px,96vw);padding:22px}
+.cmpLead{margin:0 0 12px;font-size:.84em;color:#374151;line-height:1.5}
+.cmpGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.cmpCard{border:1px solid #e2e8f0;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;background:#fff}
+.cmpCard.best{border-color:#41603a;box-shadow:0 0 0 1px #d3e0c8 inset;background:#fbfdf9}
+.cmpTop{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cmpTop strong{font-size:.88em;font-weight:850;letter-spacing:-.03em;color:#111827;flex:1 1 auto;min-width:0}
+.cmpBest,.cmpBest em{flex:none;font-style:normal;font-size:.66em;font-weight:850;background:#e9efe4;color:#2f5727;border-radius:99px;padding:.25em .6em;width:auto;height:auto;display:inline-block;place-items:initial;margin:0}
+.cmpDel{flex:none;padding:.35em;border:1px solid #f1f5f9;background:#fff;color:#9ca3af;border-radius:9px;min-height:34px}
+.cmpDel svg{width:.95em;height:.95em}
+.cmpDel:hover{color:#b3271f;border-color:#f3d3cf}
+.cmpTotal{font-size:1.12em;font-weight:850;color:#312e81;letter-spacing:-.02em}
+.cmpTotal small{display:block;font-size:.62em;font-weight:700;color:#6b7280;letter-spacing:0;margin-top:2px}
+.cmpRows{display:flex;flex-direction:column;gap:5px;border-top:1px dashed #e2e8f0;padding-top:8px}
+.cmpRows>div{display:flex;gap:8px;font-size:.76em;line-height:1.4}
+.cmpRows span{flex:0 0 4.2em;color:#6b7280;font-weight:700}
+.cmpRows strong{flex:1 1 auto;min-width:0;font-weight:650;color:#111827;word-break:keep-all}
+.cmpBtns{margin-top:auto;padding-top:4px}
+.cmpBtns button{width:100%;font-size:.82em;font-weight:800;padding:.7em;border-radius:10px;min-height:42px}
+.cmpEmpty{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:18px 8px;color:#4b5563}
+.cmpEmpty svg{width:2em;height:2em;color:#9aa9c6}
+.cmpEmpty p{font-size:.88em;line-height:1.55;margin:0}
+
+/* 예상 공정 일정 */
+.tlList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.tlItem{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #f1f5f9}
+.tlItem:last-child{border-bottom:0}
+.tlWhen{flex:0 0 auto;min-width:4.4em;white-space:nowrap;font-size:.74em;font-weight:850;color:#3730a3;background:#f5f3ff;border-radius:7px;padding:.35em .4em;text-align:center;line-height:1.3}
+.tlBody{display:flex;flex-direction:column;gap:1px;min-width:0}
+.tlBody strong{font-size:.86em;font-weight:800;color:#111827;letter-spacing:-.02em}
+.tlBody span{font-size:.78em;color:#4b5563;line-height:1.45;font-weight:500;word-break:keep-all}
+
+/* 입주 전 준비 체크리스트 */
+.ckList{display:flex;flex-direction:column;gap:2px}
+.ckRow{display:flex;align-items:flex-start;gap:9px;padding:9px 2px;border-bottom:1px solid #f1f5f9;cursor:pointer}
+.ckRow:last-of-type{border-bottom:0}
+.ckRow input{flex:none;width:1.2em;height:1.2em;margin:.15em 0 0;accent-color:#3730a3}
+.ckBody{display:flex;flex-direction:column;gap:1px;flex:1 1 auto;min-width:0}
+.ckBody strong{font-size:.86em;font-weight:750;color:#111827;line-height:1.4;letter-spacing:-.02em;word-break:keep-all}
+.ckBody small{font-size:.76em;color:#6b7280;line-height:1.4;font-weight:500;word-break:keep-all}
+.ckRow.on .ckBody strong{color:#4b5563;text-decoration:line-through;text-decoration-thickness:1px}
+.ckWhen{flex:none;display:inline-block;width:auto;height:auto;place-items:initial;font-style:normal;font-size:.68em;font-weight:800;color:#4b5563;background:#f1f5f9;border-radius:6px;padding:.3em .45em;white-space:nowrap;align-self:flex-start}
+
+/* 진행 안내 문구 · 링크형 버튼 */
+.optHint{margin:.1em 0 .5em;font-size:.77em;line-height:1.5;color:#753c05;background:#fff5df;border-left:3px solid #d88b23;border-radius:8px;padding:8px 10px;word-break:keep-all}
+.linkBtn{border:1px solid #d88b23;background:#fff;color:#753c05;font-size:.95em;font-weight:800;padding:.25em .55em;border-radius:7px;margin-left:.25em;min-height:0}
+.mpRow.off{opacity:.72}
+.mpOpt.off,.mpOpt:disabled{opacity:.55;cursor:not-allowed}
+.mpOpt.off.on,.mpOpt:disabled.on{opacity:.8;cursor:default}
+
+/* 저장 안내 토스트 */
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,14px);z-index:80;background:#111827;color:#fff;font-size:.86em;font-weight:700;padding:.75em 1.1em;border-radius:99px;box-shadow:0 10px 30px #1113;opacity:0;pointer-events:none;transition:.2s;max-width:min(92vw,520px);text-align:center;line-height:1.4}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:900px){
+  .presetGrid{grid-template-columns:1fr 1fr}
+}
+@media (max-width:740px){
+  .svBanner{padding:9px 10px;gap:8px;border-radius:11px}
+  .svBannerText strong{font-size:12.5px}
+  .svBannerText span{font-size:11px}
+  .svBannerBtn{font-size:11px;padding:.45em .6em;min-height:34px}
+  .presetCard{padding:10px;min-height:70px}
+  .presetCard strong{font-size:12.5px}
+  .presetCard small{font-size:10.5px}
+  .planTools{gap:6px;margin-bottom:12px}
+  .planTools button{font-size:12px;min-height:44px;padding:.6em .4em;flex:1 1 calc(50% - 3px)}
+  .cmpDialog{width:96vw;padding:14px}
+  .cmpGrid{grid-template-columns:1fr}
+  .cmpCard{padding:11px}
+  .cmpTotal{font-size:17px}
+  .cmpRows>div{font-size:11.5px}
+  .cmpBtns button{min-height:44px;font-size:12.5px}
+  .tlWhen{flex:0 0 auto;min-width:4.4em;font-size:10.5px}
+  .tlBody strong{font-size:12.5px}
+  .tlBody span{font-size:11.5px}
+  .ckBody strong{font-size:12.5px}
+  .ckBody small{font-size:11px}
+  .ckWhen{font-size:10px}
+  .ckRow{padding:10px 2px;min-height:48px}
+  .ckRow input{width:20px;height:20px}
+  .optHint{font-size:11.5px}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom));font-size:12px}
+}
+@media print{
+  .planTools,.svBanner,#tlPanel,#ckPanel,.toast{display:none!important}
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   터치 영역 · 글자 크기 · 모바일 조작성 정리 (야간 QA)
+   ══════════════════════════════════════════════════════════════════ */
+.svGrade{justify-content:flex-start}
+.svGrade .svRate{margin-left:0}
+dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.svRestart button{min-height:44px}
+.linkBtn{min-height:32px}
+
+@media (max-width: 740px) {
+  /* 상단 버튼을 손가락으로 누를 수 있는 크기로 */
+  header .brand{padding:6px 2px;min-height:44px}
+  header .project,header .mobile,header .profile{min-height:44px;padding:8px 9px;border-radius:9px}
+  header .project svg,header .mobile svg{width:1.15em;height:1.15em}
+  header .mobile{padding:8px 10px}
+  /* 실링팬·붙박이장 개수 조절 */
+  .counter{gap:6px;font-size:12px}
+  .countBtn{width:40px;height:40px;font-size:16px;border-radius:10px}
+  .countOut{min-width:2.6em;font-size:1.05em}
+  /* 평수 퀵 버튼 · 설문 하단 버튼 */
+  .quick button,.svQuick button{min-height:42px;font-size:12px}
+  .svPill{min-height:46px}
+  .svCard{min-height:64px}
+  .mpOpt{min-height:52px}
+  .footerSkip,.contact a{min-height:36px;display:inline-flex;align-items:center}
+  /* 설문 단계: 이전/다음 버튼을 화면 아래에 계속 붙여 둡니다 */
+  .survey .svFoot{position:sticky;bottom:0;z-index:15;background:#fff;border-top:1px solid #eef0f4;box-shadow:0 -6px 18px rgba(15,23,42,.06);margin:1.2em -14px -16px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-radius:0 0 14px 14px}
+  .survey .svFoot>.svHelp{display:none}
+  .svPrev{min-height:46px}
+  .svNext{min-height:46px}
+  /* 작은 글씨 가독성 */
+  .caseMeta{font-size:11.5px}
+  .tags span{font-size:10.5px}
+  .caseHead a{font-size:12px}
+  .exText small{font-size:11px}
+  .mpOpt{font-size:12px}
+  .mpName{font-size:12px}
+  .workLinks a,.workMore{font-size:12px}
+  .workChips span{font-size:10.5px}
+  .adminLink{font-size:11.5px;min-height:40px}
+  .contact{font-size:13px}
+  .contact a{min-height:40px}
+}
+
+/* 데스크톱에서는 비교함 버튼이 화면 폭만큼 늘어나지 않게 */
+@media (min-width: 741px) {
+  .planTools{justify-content:flex-start}
+  .planTools button{flex:0 1 auto;min-width:200px}
+}
+/* 결과 화면 하단 고정 상담 버튼 터치 크기 */
+@media (max-width: 719px) {
+  .svSticky .dark{min-height:46px;padding:.75em 1.1em}
+  .svStickyTotal strong{font-size:18px}
+}
+
+/* 상세 견적 패널의 합계 줄: 좁은 3단 레이아웃에서도 라벨이 어색하게 끊기지 않게 */
+.estCard .total{flex-wrap:wrap;gap:.25em .6em}
+.estCard .total span{white-space:nowrap;font-size:.9em}
+.estCard .total strong{font-size:1.24em;margin-left:auto;white-space:nowrap}
