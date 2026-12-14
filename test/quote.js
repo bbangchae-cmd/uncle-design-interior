@@ -130,3 +130,39 @@ test("범위를 벗어난 입력은 안전한 값으로 보정된다", () => {
   assert.equal(q.meta.building, "아파트");
   assert.ok(processes.length === 6);
 });
+test("실링팬은 선택한 대수만큼 계산되고, 해제하면 견적에서 빠진다", () => {
+  const off = quote({ ...base, extras: [] });
+  assert.equal(off.extraRows.length, 0);
+  assert.equal(off.total, 66_000_000);
+
+  const one = quote({ ...base, extras: ["fan"] });
+  assert.equal(one.extraRows.length, 1);
+  assert.equal(one.extraRows[0].count, 1);
+  assert.equal(one.extraRows[0].amount, 800_000);
+  assert.equal(one.extraRows[0].detail, "1대 × 80만 원");
+  assert.equal(one.total, 66_800_000);
+
+  const three = quote({ ...base, extras: ["fan"], counts: { fan: 3 } });
+  assert.equal(three.extraRows[0].count, 3);
+  assert.equal(three.extraRows[0].amount, 2_400_000);
+  assert.equal(three.extraRows[0].detail, "3대 × 80만 원");
+  assert.equal(three.total, 68_400_000);
+  assert.equal(three.total - one.total, 1_600_000);
+  assert.match(
+    three.rows.find((r) => r.key === "extras").detail,
+    /실링팬 \(팬앤코\) 3대 × 80만 원/,
+  );
+  assert.equal(three.meta.counts.fan, 3);
+});
+
+test("실링팬 대수는 1~6대 범위로 보정된다", () => {
+  const row = (fan) =>
+    quote({ ...base, extras: ["fan"], counts: { fan } }).extraRows[0];
+  assert.equal(row(0).count, 1);
+  assert.equal(row(2.6).count, 3);
+  assert.equal(row(9).count, 6);
+  assert.equal(row(9).amount, 4_800_000);
+  assert.equal(row("없음").count, 1);
+  assert.equal(row(undefined).count, 1);
+});
+

@@ -3,7 +3,6 @@ import "./style.css";
 import {
   createIcons,
   House,
-  Upload,
   Check,
   LayoutGrid,
   Columns2,
@@ -35,7 +34,6 @@ import {
 
 const icons = {
   House,
-  Upload,
   Check,
   LayoutGrid,
   Columns2,
@@ -182,8 +180,8 @@ const faq = [
     "창호와 확장·단열은 세대 구조와 철거 범위에 따라 물량 차이가 커서 기본 견적에 넣지 않고 현장 실측 후 확정합니다. 사이트에서는 선택 시 예상 금액을 바로 더해 보여 드립니다.",
   ],
   [
-    "도면을 올리면 어떻게 되나요?",
-    "올린 도면은 이 기기에서만 표시되는 상담 참고용입니다. 서버로 전송되거나 자동으로 3D·AI 시안이 만들어지지 않습니다. 상담 시 도면을 함께 보내 주시면 구조가 비슷한 실제 시공 사례와 맞춤 가견적을 안내해 드립니다.",
+    "실링팬은 여러 대 설치할 수 있나요?",
+    "네, 방마다 설치할 수 있어 3단계에서 실링팬을 선택한 뒤 1대부터 6대까지 개수를 고를 수 있습니다. 대당 80만 원(팬앤코·설치 포함)으로 계산되며, 선택을 해제하면 견적에서 빠집니다.",
   ],
   [
     "A/S 보증과 상담은 어떻게 하나요?",
@@ -255,8 +253,8 @@ let state = {
   grade: "표준형",
   style: 0,
   extras: [],
+  counts: { fan: 1 },
 };
-let plan = "";
 let room = 0;
 
 const quoteData = () => quote(state);
@@ -266,6 +264,7 @@ const photo = (i, s = state.style) =>
   `<img alt="${styles[s]} ${roomNames[i]}" src="./${
     s === 0 ? (i ? "r" + i : 0) : i ? `s${s}-${roomKeys[i]}` : s
   }.webp">`;
+const countOf = (e) => Math.min(e.max || 1, Math.max(1, Math.round(Number(state.counts?.[e.key]) || 1)));
 const metaLine = (m) =>
   `${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)} · 방 ${m.rooms}개 / 욕실 ${m.baths}개`;
 
@@ -303,12 +302,6 @@ ${
         .join("")}</div><small>선택한 공정만 계산하며, 철거·보양 최소 범위가 함께 포함됩니다.</small>`
     : `<small>기초·철거·보양부터 조명까지 포함한 전체 공사입니다.</small>`
 }</div>
-<div class="field uploadBox">
-${B("upload", plan ? "첨부한 도면 교체" : "내 도면 첨부 (선택)", "upload", "wide")}
-<small>상담 참고용입니다. 이미지는 이 기기에서만 표시되고 서버로 전송되지 않습니다.</small>
-<input hidden type="file" accept="image/png,image/jpeg,image/webp">
-${plan ? `<div class="planThumb"><img alt="첨부한 도면" src="${plan}">${B("plan", "도면 크게 보기")}${B("remove-plan", "삭제", "x", "mini")}</div>` : ""}
-</div>
 </section>
 <section class="step"><h3><b>2</b> 자재 등급 &amp; 스타일</h3>
 <div class="grades">${grades
@@ -341,9 +334,22 @@ ${g.featured ? '<em class="badge">기본 추천</em>' : ""}
 }
 
 function extraRow(e) {
-  return `<button type="button" class="extra${state.extras.includes(e.key) ? " chosen" : ""}" data-do="extra-${e.key}">
+  const on = state.extras.includes(e.key);
+  const n = countOf(e);
+  const price = `+${(extraAmount(e, state.area, n) / 10000).toLocaleString("ko-KR")}만`;
+  const card = `<button type="button" class="extra${on ? " chosen" : ""}" data-do="extra-${e.key}">
 ${I(e.icon)}<span class="exText"><strong>${e.label}</strong><small>${e.note}</small></span>
-<span class="exPrice">+${(extraAmount(e, state.area) / 10000).toLocaleString("ko-KR")}만</span></button>`;
+<span class="exPrice">${price}</span></button>`;
+  if (!e.max) return card;
+  return `<div class="extraRow">${card}${
+    on
+      ? `<div class="counter" role="group" aria-label="${e.label} 설치 ${e.unit}수">
+<button type="button" class="countBtn" data-do="count-${e.key}-down" aria-label="${e.unit}수 줄이기"${n <= 1 ? " disabled" : ""}>−</button>
+<output class="countOut"><b>${n}</b>${e.unit}</output>
+<button type="button" class="countBtn" data-do="count-${e.key}-up" aria-label="${e.unit}수 늘리기"${n >= e.max ? " disabled" : ""}>+</button>
+<small>최대 ${e.max}${e.unit}</small></div>`
+      : ""
+  }</div>`;
 }
 
 function simHTML() {
@@ -447,8 +453,6 @@ function render() {
     `<div class="bar" id="bar">${barHTML(q)}</div>`;
   draw();
   bindArea();
-  const file = $("input[type=file]");
-  if (file) file.onchange = onPlanFile;
 }
 
 function paint() {
@@ -463,7 +467,8 @@ function paint() {
   document.querySelectorAll(".extra").forEach((el) => {
     const e = extras.find((x) => el.dataset.do === "extra-" + x.key);
     const price = el.querySelector(".exPrice");
-    if (e && price) price.textContent = `+${(extraAmount(e, state.area) / 10000).toLocaleString("ko-KR")}만`;
+    if (e && price)
+      price.textContent = `+${(extraAmount(e, state.area, countOf(e)) / 10000).toLocaleString("ko-KR")}만`;
   });
   document.querySelectorAll("[data-do^='area-']").forEach((el) => {
     el.classList.toggle("chosen", el.dataset.do === "area-" + state.area);
@@ -500,23 +505,6 @@ function bindArea() {
       if (range) range.value = state.area;
       paint();
     };
-  }
-}
-
-async function onPlanFile(e) {
-  const f = e.target.files[0];
-  if (!f) return;
-  try {
-    const bitmap = await createImageBitmap(f);
-    const c = document.createElement("canvas");
-    const ratio = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
-    c.width = bitmap.width * ratio;
-    c.height = bitmap.height * ratio;
-    c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
-    plan = c.toDataURL("image/webp", 0.8);
-    render();
-  } catch {
-    alert("이미지 파일을 확인해 주세요. JPG · PNG · WebP만 올릴 수 있습니다.");
   }
 }
 
@@ -861,9 +849,20 @@ document.onclick = (e) => {
   }
   if (action.startsWith("extra-")) {
     const key = action.slice(6);
-    state.extras = state.extras.includes(key)
+    const e = extras.find((x) => x.key === key);
+    const on = state.extras.includes(key);
+    state.extras = on
       ? state.extras.filter((k) => k !== key)
       : [...state.extras, key];
+    if (e?.max) state.counts = { ...state.counts, [key]: on ? 0 : 1 };
+    return render();
+  }
+  if (action.startsWith("count-")) {
+    const [, key, dir] = action.match(/^count-(.+)-(up|down)$/) || [];
+    const e = extras.find((x) => x.key === key);
+    if (!e?.max) return;
+    const next = countOf(e) + (dir === "up" ? 1 : -1);
+    state.counts = { ...state.counts, [key]: Math.min(e.max, Math.max(1, next)) };
     return render();
   }
   if (action.startsWith("room-")) {
@@ -893,13 +892,6 @@ document.onclick = (e) => {
       return render();
     case "menu":
       return menu();
-    case "upload":
-      return $("input[type=file]")?.click();
-    case "remove-plan":
-      plan = "";
-      return render();
-    case "plan":
-      return show("첨부한 도면", '<img class="preview" src="' + plan + '">');
     case "zoom":
       return show(
         roomNames[room],
