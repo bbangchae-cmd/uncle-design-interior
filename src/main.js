@@ -383,7 +383,7 @@ function casesInner() {
   const list = matchedCases();
   return `<div class="caseHead"><h3>${state.building} ${state.area}평, 실제 시공 사례</h3>
 <a href="https://m.blog.naver.com/ffffixus" target="_blank" rel="noopener noreferrer">블로그 전체 보기 ${I("chevron-right")}</a></div>
-<p class="caseSub">집고치는삼촌이 직접 시공한 현장입니다. 카드를 누르면 네이버 블로그 후기 원문이 새 창으로 열립니다.</p>
+<p class="caseSub">집고치는삼촌이 직접 시공한 현장을 고른 조건(건물 유형·평형·추가 공정)과 가까운 순서로 보여 드립니다. 카드를 누르면 네이버 블로그 후기 원문이 새 창으로 열립니다.</p>
 <div class="caseGrid">${list
     .map((c) => {
       const i = cases.indexOf(c);
