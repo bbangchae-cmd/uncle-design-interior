@@ -292,7 +292,7 @@ function asideHTML() {
 <div class="field"><label for="areaRange">평수 <output id="areaOut">${state.area}평 / ${formatM2(state.area)}㎡</output></label>
 <div class="areaRow"><input type="range" id="areaRange" min="8" max="80" step="1" value="${state.area}"><span class="areaNum"><input type="number" id="areaNum" min="8" max="80" step="1" value="${state.area}" inputmode="numeric" aria-label="평수 직접 입력">평</span></div>
 <div class="quick">${[18, 24, 30, 34, 40].map((n) => B("area-" + n, n + "평", "", state.area === n ? "chosen" : "")).join("")}</div>
-<small>㎡ 환산 <b class="plain" id="m2Out">${formatM2(state.area)}</b>㎡ · 전세대 전용면적 기준</small></div>
+<small>㎡ 환산 <b class="plain" id="m2Out">${formatM2(state.area)}</b>㎡ · 세대 전용면적 기준</small></div>
 <div class="field"><label>방 개수</label><div class="seg">${segs("rooms-", [1, 2, 3, 4, 5], state.rooms)}</div></div>
 <div class="field"><label>욕실 개수 <small>욕실 견적 연동</small></label><div class="seg">${segs("baths-", [1, 2, 3], state.baths)}</div></div>
 <div class="field"><label>시공 범위</label><div class="seg scope">${B("scope-full", "전체 올수리", "", state.scope === "full" ? "chosen" : "")}${B("scope-partial", "부분 시공", "", state.scope === "partial" ? "chosen" : "")}</div>
