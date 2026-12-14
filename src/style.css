@@ -183,17 +183,6 @@ em svg {
   padding: 0.45em 0.7em;
   flex: none;
 }
-.plan {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  margin-bottom: 1.45em;
-}
-.plan img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: contain;
-}
 .styles,
 .options,
 .thumbs,
@@ -615,9 +604,6 @@ figure {
   main {
     margin: 10px 8px 80px;
   }
-  .plan img {
-    height: 210px;
-  }
   .styles,
   .options,
   .thumbs {
@@ -765,9 +751,6 @@ dialog .contact {
 }
 .notice{background:#fff5df;color:#753c05;border-left:4px solid #d88b23;padding:12px;font-size:max(13px,.96em);line-height:1.55;font-weight:650;word-break:keep-all;margin:12px 0}
 dialog .notice{position:sticky;top:0;z-index:2}
-.plan{margin-bottom:.5em}
-.planInfo{background:#f7f7fb;border-radius:12px;text-align:center;padding:10px;line-height:1.55;margin-bottom:18px;overflow-wrap:anywhere}
-.planInfo button{width:100%;margin:6px 0;background:#e6e7fa;border-color:#c5c6e9}
 .faq{max-width:950px;margin:24px auto;padding:24px}
 .faq h2{margin-bottom:12px}
 details{border-top:1px solid #eee}
@@ -847,11 +830,13 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .exText small{font-weight:500;color:#6a6a76;line-height:1.35;font-size:.92em}
 .exPrice{margin-left:auto;white-space:nowrap;font-weight:800;color:#25206a;font-size:.95em}
 .extra.chosen{background:#f5f5fe;border-color:#343373;box-shadow:0 0 0 .5px #343373}
-.uploadBox .wide{background:#f6f6f7}
-.planThumb{position:relative;margin-top:.5em}
-.planThumb img{width:100%;max-height:190px;object-fit:contain;border:1px solid #e6e6ee;border-radius:10px;background:#fff;display:block}
-.planThumb button{width:100%;margin-top:.35em;font-size:.78em;padding:.42em}
-.planThumb .mini{position:absolute;top:.35em;right:.35em;width:auto;margin:0;padding:.25em .5em;background:#fff;font-size:.9em}
+.extraRow{display:grid;gap:.28em}
+.extraRow .extra{width:100%}
+.counter{display:flex;align-items:center;justify-content:flex-end;gap:.32em;padding-right:.15em;font-size:.8em;color:#3b3a48}
+.counter small{font-weight:600;color:#6a6a76;font-size:.86em}
+.countOut{display:inline-flex;align-items:baseline;justify-content:center;gap:.08em;min-width:2.9em;font-weight:750;color:#25206a;font-size:1.02em}
+.countBtn{width:1.95em;height:1.95em;padding:0;display:inline-grid;place-items:center;font-size:1.05em;font-weight:800;line-height:1;border-radius:8px;background:#f2f2f8}
+.countBtn:disabled{opacity:.38}
 .caseBlock{margin-top:.9vw;background:#f7f7fa;border-radius:14px;padding:.85em .95em}
 .caseHead{display:flex;align-items:center;justify-content:space-between;gap:.6em;flex-wrap:wrap}
 .caseHead h3{margin:0}
@@ -901,6 +886,7 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
   .grade .badge{font-size:9px}
   .extra{font-size:12px;padding:.55em .5em}
   .exText small{font-size:10px}
+  .counter{font-size:11px}
   .caseBlock{margin-top:12px;padding:10px}
   .caseGrid{gap:6px}
   .caseBody strong{font-size:12px}
