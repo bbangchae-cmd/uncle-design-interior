@@ -3,69 +3,92 @@ import "./style.css";
 import {
   createIcons,
   House,
-  Search,
   Upload,
   Check,
   LayoutGrid,
-  Box,
   Columns2,
-  FolderHeart,
-  UserRound,
-  Maximize,
   Image,
+  Maximize,
   Expand,
-  CookingPot,
-  Bath,
-  Lightbulb,
+  Box,
   AirVent,
   Fan,
   DoorOpen,
-  Sparkles,
   FileText,
   Headset,
   ChevronRight,
   X,
   Menu,
+  FolderHeart,
+  UserRound,
   Building2,
 } from "lucide";
-import { styles, extras, amounts, quote } from "./model";
+import {
+  buildings,
+  grades,
+  processes,
+  extras,
+  quote,
+  extraAmount,
+  formatM2,
+} from "./model";
+
 const icons = {
   House,
-  Search,
   Upload,
   Check,
   LayoutGrid,
-  Box,
   Columns2,
-  FolderHeart,
-  UserRound,
-  Maximize,
   Image,
+  Maximize,
   Expand,
-  CookingPot,
-  Bath,
-  Lightbulb,
+  Box,
   AirVent,
   Fan,
   DoorOpen,
-  Sparkles,
   FileText,
   Headset,
   ChevronRight,
   X,
   Menu,
+  FolderHeart,
+  UserRound,
   Building2,
 };
 const draw = () => createIcons({ icons });
-const $ = (s) => document.querySelector(s),
-  modal = $("dialog");
+const $ = (s) => document.querySelector(s);
+const modal = $("dialog");
 const I = (n) => (n ? '<i data-lucide="' + n + '"></i>' : "");
 const B = (action, label, icon = "", cls = "") =>
   `<button type="button" class="${cls}" data-do="${action}">${I(icon)}${label}</button>`;
 const esc = (s) =>
-  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll('"', "&quot;");
 const won = (n) => n.toLocaleString("ko-KR") + " 원";
-const included = "기본 포함 · 주방·욕실·도배·마루·조명";
+
+const styles = [
+  "모던 화이트",
+  "내추럴 우드",
+  "호텔식 베이지",
+  "모던 그레이",
+  "북유럽 감성",
+  "프리미엄 럭셔리",
+];
+const roomNames = ["거실", "주방 / 식당", "안방", "욕실"];
+const roomKeys = ["", "kitchen", "bedroom", "bath"];
+const styleTone = [
+  { wall: "회벽화이트", floor: "화이트 오크" },
+  { wall: "화이트", floor: "내추럴 오크" },
+  { wall: "포그그레이", floor: "베이지 오크" },
+  { wall: "그레이지", floor: "그레이 오크" },
+  { wall: "밀크화이트", floor: "애쉬" },
+  { wall: "실크 토프", floor: "월넛" },
+];
+
+const notice = `<p class="notice">※ 본 견적은 표준 단가 기준 예상치이며, 현장 상태(철거 범위·단열·배관·샷시 등)에 따라 달라질 수 있으므로 정확한 금액은 방문 실측 및 상담이 필요합니다.</p>`;
+
 const contact = `<address class="contact"><strong>집고치는삼촌 (엉클디자인by집고치는삼촌)</strong>
 <span>부산 동래구 명안로71번길 3 1층</span>
 <a href="tel:050713571254">0507-1357-1254</a>
@@ -73,269 +96,639 @@ const contact = `<address class="contact"><strong>집고치는삼촌 (엉클디�
 <a target="_blank" rel="noopener noreferrer" href="https://www.instagram.com/design_by_uncle/">인스타그램</a>
 <a target="_blank" rel="noopener noreferrer" href="https://form.naver.com/edit/y4AHhUPgDaGoO4SMDxHS3g">네이버 예약/문의</a></address>`;
 
-// 아파트 평형 및 타입에 맞춘 정밀 표준 평면도 매칭
-function floorPlan() {
-  if (plan) return plan;
-  const h = homes.find(([name]) => name === state.home);
-  if (h?.[2]) return `./${h[2]}`;
-  const a = state.area;
-  if (a <= 26) return "./plan-3bay-24.webp";
-  if (a <= 33) return "./plan-3bay-33.webp";
-  if (a <= 36) return "./plan-4bay-34.webp";
-  return "./plan-tower-39.webp";
-}
-const homes = [
-  ["부산 해운대 아이파크", 39, "plan-tower-39.webp"],
-  ["부산 대연자이", 34, "plan-4bay-34.webp"],
-  ["부산 명지 더샵", 25, "plan-3bay-24.webp"],
-  ["서울 헬리오시티", 33, "plan-4bay-34.webp"],
-  ["구미 옥계 현진에버빌", 39, "plan-tower-39.webp"],
-  ["부산 반여동 센텀롯데캐슬 2차", 34, "plan-3bay-33.webp"],
-  ["부산더샵파크시티", 34, "plan-4bay-34.webp"],
-  ["부산 안락뜨란채", 24, "plan-3bay-24.webp"],
-  ["부산 해운대 센텀협성르네상스", 33, "plan-3bay-33.webp"],
-  ["부산 온천동 삼정그린코아", 31, "plan-3bay-33.webp"],
-  ["양산 물금 대방노블랜드 7차", 34, "plan-4bay-34.webp"],
-];
-const rooms = ["거실", "주방 / 식당", "안방", "욕실"],
-  symbols = [
-    "expand",
-    "cooking-pot",
-    "bath",
-    "lightbulb",
-    "air-vent",
-    "fan",
-    "door-open",
-  ];
-let state = {
-    home: homes[0][0],
-    area: 39,
-    style: 0,
-    selected: [],
+// 실제 시공 사례 (집고치는삼촌 네이버 블로그 후기 원문)
+const cases = [
+  {
+    name: "반여동 센텀롯데캐슬 2차",
+    type: "아파트",
+    area: 0,
+    areaLabel: "확장·단열 현장",
+    tags: ["확장부 단열", "욕실 방수", "에어컨 단내림"],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224353211963",
   },
-  plan = "",
-  room = 0,
-  alternate = false,
-  aiImages = {},
-  generating = false;
-const roomKeys = ["", "kitchen", "bedroom", "bath"];
-const aiRoomNames = ["living", "kitchen", "bedroom", "bath"];
-const aiOptMap = ["open balcony extension", "luxury kitchen island and cabinets", "luxury hotel bathroom", "recessed indirect lighting", "ceiling system air conditioner", "modern ceiling fan", "slim glass partition sliding door"];
-const AI_WORKER_URL = "https://uncle-design-ai.bbangchae.workers.dev/";
-const photo = (i, s = state.style) => {
-  const aiSrc = s === state.style ? aiImages[`${s}-${i}`] : "";
-  const src =
-    aiSrc ||
-    (s === 0
-      ? `./${i ? "r" + i : alternate ? 6 : 0}.webp`
-      : `./${i ? `s${s}-${roomKeys[i]}` : s}.webp`);
-  return `<img alt="${styles[s]} ${rooms[i]}" src="${src}" style="transform:scaleX(${!aiSrc && alternate && s && !i ? -1 : 1})">`;
-};
-const info = () => esc(state.home) + " " + state.area + "평";
-const summary = () =>
-  `${info()} · ${styles[state.style]} · ${state.selected.map((i) => extras[i]).join(", ") || "기본 구성"}`;
-const rows = () =>
-  quote(state)
-    .lines.map(
-      ([label, value]) =>
-        `<div class="line">${I(symbols[extras.indexOf(label)] || "house")}${label}<strong>${won(value)}</strong></div>`,
-    )
-    .join("");
-const nav = () =>
-  B("home", "홈") +
-  B("sim", "인테리어 시뮬레이션", "", "active") +
-  B("estimate", "리모델링 견적") +
-  B("service", "시공사 찾기") +
-  B("gallery", "포트폴리오");
-const notice = `<p class="notice">※ 본 견적은 표준 단가 기준 예상치이며, 현장 상태(철거 범위·단열·배관·샷시 등)에 따라 달라질 수 있으므로 정확한 금액은 방문 실측 및 상담이 필요합니다.</p>`;
-const faq = [
-  ["30평대 전체 공사는 얼마나 걸리나요?", "보통 착공부터 6~8주를 예상합니다. 철거 범위와 자재 수급, 관리사무소 공사 규정에 따라 일정이 달라질 수 있습니다."],
-  ["평당 200만 원에 무엇이 포함되나요?", "기본 주방·욕실·도배·마루·조명이 포함됩니다. 주방·욕실·조명을 고급형으로 바꾸면 차액만 더합니다."],
-  ["샷시와 시스템에어컨도 포함되나요?", "샷시는 실측 후 별도 견적을 드립니다. 시스템에어컨과 확장공사, 실링팬, 중문은 선택한 항목만 합산합니다. 단열·배관 등 추가 공정은 현장 확인이 필요합니다."],
-  ["부산 외 지역도 시공 가능한가요?", "부산을 중심으로 전국 시공 상담이 가능합니다. 시공 지역과 희망 일정을 알려주시면 방문 가능일과 시공 일정을 확인해 드립니다."],
-  ["A/S 보증 기간과 접수 방법은 어떻게 되나요?", "보증 기간과 무상 수리 범위는 공정과 자재에 따라 달라집니다. 계약 전 보증 조건을 확인해 주세요. 접수는 0507-1357-1254로 연락해 시공 주소와 증상을 알려주세요."],
-  ["내 도면을 올리면 어떻게 활용되나요?", "도면은 이 기기에서만 표시되며 3D로 자동 변환되거나 상담 신청서에 첨부되지 않습니다. 면적을 입력하면 예상 금액을 확인할 수 있습니다. 상담 시 도면을 별도로 공유해 주시면 구조가 비슷한 실제 시공 사례와 맞춤 가견적을 안내해 드립니다."],
+  {
+    name: "문현동 BIFC2 사무실",
+    type: "상가·사무실",
+    area: 0,
+    areaLabel: "사무실",
+    tags: ["소방설비", "전기", "방염 필름"],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224220945539",
+  },
+  {
+    name: "물금 양산 대방노블랜드 7차",
+    type: "아파트",
+    area: 20,
+    areaLabel: "20평대",
+    tags: ["모던 톤", "수납 효율", "동선 개선"],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224210789049",
+  },
+  {
+    name: "하단 SK뷰",
+    type: "아파트",
+    area: 30,
+    areaLabel: "30평대",
+    tags: ["아이소핑크 단열", "600×600 포쉐린", "KCC 샷시"],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224093025017",
+  },
+  {
+    name: "부산더샵파크시티",
+    type: "아파트",
+    area: 30,
+    areaLabel: "30평대",
+    tags: ["디아망 회벽화이트", "예림 포그그레이", "오로라블랑"],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224082309560",
+  },
+  {
+    name: "안락뜨란채",
+    type: "아파트",
+    area: 24,
+    areaLabel: "24평",
+    tags: ["동화 자연마루", "초슬림 3연동 중문"],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=223985664889",
+  },
+  {
+    name: "온천동 삼정그린코아",
+    type: "아파트",
+    area: 31,
+    areaLabel: "31평",
+    tags: ["가족형 따뜻한 톤", "전체 올수리"],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=223566018858",
+  },
+  {
+    name: "반여동 센텀SK뷰",
+    type: "아파트",
+    area: 30,
+    areaLabel: "30평대",
+    tags: ["화이트 무드", "수납 확장", "간접조명"],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=223702963620",
+  },
 ];
-const questions = document.createElement("section");
-questions.className = "faq";
-questions.innerHTML = "<h2>자주 묻는 질문</h2>" + faq.map(([q,a])=>`<details name="faq"><summary>${q}</summary><p>${a}</p></details>`).join("");
-function render() {
-  const { area, style, selected } = state;
-  const total = won(quote(state).total);
-  const materials = [
+
+const faq = [
+  [
+    "평당 금액에는 무엇이 포함되나요?",
+    "전체 올수리는 기초·철거·보양, 도배·바닥, 주방 가구, 욕실 1개, 조명·전기·필름까지 포함한 금액입니다. 자재 등급에 따라 평당 160만 원(실속형) / 200만 원(표준형) / 250만 원(고급형)으로 계산합니다. 샷시·확장·에어컨·실링팬·중문은 3단계에서 선택한 항목만 더해집니다.",
+  ],
+  [
+    "부분 시공은 어떻게 계산되나요?",
+    "도배, 바닥, 주방, 욕실, 필름·몰딩, 조명·전기 중 원하는 공정만 골라 평수(욕실은 개수)와 등급 단가를 곱해 합산합니다. 부분 시공에도 철거·보양 최소 범위가 함께 포함됩니다.",
+  ],
+  [
+    "방 개수와 욕실 개수는 견적에 어떻게 반영되나요?",
+    "전체 올수리는 방 3개를 기준으로 하고, 방이 늘거나 줄면 도배·바닥·전기 물량에 따라 등급별로 조정됩니다. 욕실은 1개가 기본 포함이며 추가 욕실마다 개당 단가(표준형 400만 원)가 더해집니다.",
+  ],
+  [
+    "샷시와 확장은 왜 별도인가요?",
+    "창호와 확장·단열은 세대 구조와 철거 범위에 따라 물량 차이가 커서 기본 견적에 넣지 않고 현장 실측 후 확정합니다. 사이트에서는 선택 시 예상 금액을 바로 더해 보여 드립니다.",
+  ],
+  [
+    "도면을 올리면 어떻게 되나요?",
+    "올린 도면은 이 기기에서만 표시되는 상담 참고용입니다. 서버로 전송되거나 자동으로 3D·AI 시안이 만들어지지 않습니다. 상담 시 도면을 함께 보내 주시면 구조가 비슷한 실제 시공 사례와 맞춤 가견적을 안내해 드립니다.",
+  ],
+  [
+    "A/S 보증과 상담은 어떻게 하나요?",
+    "보증 기간과 무상 수리 범위는 공정과 자재에 따라 달라지므로 계약 전에 확인해 주세요. 접수와 상담은 0507-1357-1254 또는 네이버 예약/문의로 시공 주소와 증상을 알려 주시면 됩니다.",
+  ],
+];
+
+const materialsFor = (gi, si) => {
+  const tone = styleTone[si];
+  return [
     [
       "벽지",
-      [
-        "LX 디아망 화이트",
-        "웜 아이보리",
-        "샌드 베이지",
-        "스톤 그레이",
-        "밀크 화이트",
-        "실크 토프",
-      ][style],
+      gi === 0
+        ? `LX 디아망 ${tone.wall}`
+        : gi === 1
+          ? `예림 포그그레이 + LX 디아망 ${tone.wall}`
+          : `예림 실크 벽지 + ${tone.wall} 회벽 마감`,
     ],
     [
       "바닥",
-      [
-        "한솔 강마루 오크",
-        "내추럴 오크",
-        "베이지 타일",
-        "그레이 타일",
-        "애쉬 원목",
-        "월넛 원목",
-      ][style],
+      gi === 0
+        ? `대진장판 3.2T (${tone.floor})`
+        : gi === 1
+          ? `동화 자연마루 (${tone.floor})`
+          : `동화 강마루·원목마루 (${tone.floor})`,
     ],
-    ["주방", selected.includes(1) ? "인조대리석 상판" : "무광 도어"],
-    ["욕실", selected.includes(2) ? "포세린 타일 (2개소)" : "기본 세라믹 타일"],
-    ["조명", selected.includes(3) ? "간접조명 + 다운라이트" : "기본 LED 조명"],
-    ...selected
-      .filter((i) => i === 0 || i >= 4)
-      .map((i) => [
-        extras[i],
-        [
-          "거실 · 주방",
-          "",
-          "",
-          "",
-          "거실 · 안방 (2대)",
-          "거실 1대",
-          "현관 3연동",
-        ][i],
-      ]),
+    [
+      "주방",
+      gi === 0
+        ? "영림 PS156 무광 도어 + 인조대리석 상판"
+        : gi === 1
+          ? "영림 PS170 도어 + 오로라블랑 상판"
+          : "영림 PS170 유광 도어 + 오로라블랑 세라믹 상판",
+    ],
+    [
+      "욕실",
+      gi === 0
+        ? "300×600 타일 · 기본 수전"
+        : gi === 1
+          ? "600×600 포쉐린 타일 · 니켈 수전"
+          : "600×1200 포쉐린 타일 · 프리미엄 수전",
+    ],
+    [
+      "조명",
+      gi === 0
+        ? "LED 다운라이트"
+        : gi === 1
+          ? "LED 다운라이트 + 간접조명"
+          : "간접조명 + 매립등 · 디밍",
+    ],
+    [
+      "필름·몰딩",
+      gi === 0
+        ? "LX 필름 기본 마감"
+        : gi === 1
+          ? "영림 PS170 몰딩 + 필름"
+          : "실크 필름 + 우레탄 몰딩",
+    ],
   ];
-  $("#app").innerHTML =
-    `<header>${B("home", "집고치는삼촌", "house", "brand")}<span>전국 시공 · 부산 중심</span><nav>${nav()}</nav>${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>
-<main><aside><h3><b>1</b> 평면도 선택 <em>${I("check")}</em></h3>
-${B("search", "아파트 검색으로 찾기", "search", "wide")}<input hidden type=file accept="image/png,image/jpeg,image/webp">
-<div class="apt"><img src="./apt.webp"><div><strong>${esc(state.home)}</strong><p>${area}평 (${Math.round(area * 3.3058)}㎡) · ${plan ? "직접 등록" : "예시 도면"}</p></div>${B("search", "변경")}</div>
-<button class="plan" data-do="plan"><img alt="평면도 확대" src="${floorPlan()}" style="transform:scale(${!plan && area < 34 ? 0.9 : 1})"></button>
-<div class="planInfo"><strong>${info()}</strong><br>${plan ? "직접 올린 도면 · 구조는 상담 시 확인" : "참고용 표준 평면도 · 우리 집 도면은 아래에서 직접 업로드"}${B("upload","내 도면 직접 올리기","upload","active")}<small>네이버 부동산·분양안내문 캡처 (JPG · PNG · WebP)</small></div>
-<h3><b>2</b> 인테리어 스타일 선택</h3><div class="styles">${styles.map((name, i) => B("style" + i, `<img src="./${i}.webp">${name}${style === i ? "<em>" + I("check") + "</em>" : ""}`, "", style === i ? "chosen" : "")).join("")}</div>
-<h3><b>3</b> 옵션 선택 <small>(고급형은 차액만 추가)</small></h3><div class="options">${extras
-      .slice(0, 4)
-      .map((name, i) =>
-        B("opt" + i, `${name}<small>+${amounts[i]}만 원</small>`, symbols[i], selected.includes(i) ? "chosen" : ""),
-      )
-      .join("")}</div>
-<div class="checks">${extras
-      .slice(4)
-      .map(
-        (name, i) =>
-          `<label><input type=checkbox data-do="opt${i + 4}" ${selected.includes(i + 4) ? "checked" : ""}><span>${name}<br><small>+${amounts[i+4]}만 원</small></span></label>`,
-      )
-      .join(
-        "",
-      )}</div>${B("generate", generating ? "AI 시안 생성 중... (약 5초)" : "실사 인테리어 생성하기", "sparkles", "dark action")}</aside>
-<section id="sim"><div class="title"><div><h2>인테리어 시뮬레이션 결과</h2><p>선택한 평면도와 스타일로 완성한 우리집 리모델링 예시입니다.</p></div><div class="tabs">${B("rooms", "공간별 보기", "layout-grid", "active")}${B("tour", "3D 투어 (베타)", "box")}${B("compare", "비교 보기 (A/B)", "columns-2")}</div></div>
-<div class="hero">${photo(room)}<span>${rooms[room]}${aiImages[`${state.style}-${room}`] ? " · AI 맞춤 생성" : ""}${selected.length ? " · " + selected.map((i) => extras[i]).join(" · ") : ""}</span><div>${B("gallery", "<u>갤러리</u>", "image")}${B("zoom", "<u>확대</u>", "maximize")}</div></div>
-<div class="thumbs">${rooms.map((name, i) => (room === i ? "" : B("room" + i, photo(i) + "<span>" + name + "</span>"))).join("")}</div>
-<div class="others"><h3>다른 스타일도 비교해보세요</h3><div class="thumbs">${styles
-      .map((name, i) =>
-        i === style
-          ? ""
-          : B("style" + i, `<img src="./${i}.webp"><span>${name} 스타일</span>`),
-      )
-      .filter(Boolean)
-      .slice(0, 3)
-      .join("")}</div></div></section>
-<article id="estimate"><section><h2>예상 리모델링 견적</h2><p>평당 200만 원 · 스타일 추가금 없음<br>${included}</p><h4>${info()} (${Math.round(area * 3.3058)}㎡)</h4>${rows()}<div class="total" aria-live="polite">예상 총 견적<strong>${total}</strong></div>${notice}</section>
-<section><h3>적용된 자재/옵션 정보</h3>${materials.map(([key, val], i) => B("material", `<span class="sample s${i}"></span><strong>${key}</strong>${val}${I("chevron-right")}`, "", "material")).join("")}</section>
-<footer>${B("download", "상세 견적서 다운로드", "file-text", "dark action")}${B("consult", "시공 상담 신청하기", "headset", "action")}</footer></article></main><footer class="company">${contact}</footer><div class="bar">${B("estimate", `<small>예상 총 견적</small><strong>${total}</strong>`)}${B("consult", "상담 신청", "", "dark")}</div>`;
-  $(".company").before(questions);
-  draw();
-  $("input[type=file]").onchange = async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    try {
-      const bitmap = await createImageBitmap(f);
-      const c = document.createElement("canvas");
-      const ratio = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
-      c.width = bitmap.width * ratio;
-      c.height = bitmap.height * ratio;
-      c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
-      edit(c.toDataURL("image/webp", 0.8));
-    } catch {
-      alert("이미지 파일을 확인해 주세요.");
-    }
-  };
+};
+
+let state = {
+  building: "아파트",
+  area: 30,
+  rooms: 3,
+  baths: 2,
+  scope: "full",
+  processes: ["paper", "floor"],
+  grade: "표준형",
+  style: 0,
+  extras: [],
+};
+let plan = "";
+let room = 0;
+
+const quoteData = () => quote(state);
+const scopeLabel = (scope = state.scope) =>
+  scope === "partial" ? "부분 시공" : "전체 올수리";
+const photo = (i, s = state.style) =>
+  `<img alt="${styles[s]} ${roomNames[i]}" src="./${
+    s === 0 ? (i ? "r" + i : 0) : i ? `s${s}-${roomKeys[i]}` : s
+  }.webp">`;
+const metaLine = (m) =>
+  `${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)} · 방 ${m.rooms}개 / 욕실 ${m.baths}개`;
+
+function headerHTML() {
+  return `<header>${B("home", "집고치는삼촌", "house", "brand")}<span>부산 중심 · 전국 시공</span>
+<nav>${B("scroll-calc", "견적 계산기", "", "active")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
+${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>`;
 }
+
+function asideHTML() {
+  const segs = (prefix, values, current, suffix = "개") =>
+    values
+      .map((v) =>
+        B(prefix + v, v + suffix, "", current === v ? "chosen" : ""),
+      )
+      .join("");
+  return `<aside id="calc">
+<h2 class="asideTitle">우리 집 견적 계산기</h2>
+<p class="asideSub">조건을 고르면 항목별 예상 견적이 바로 계산됩니다.</p>
+<section class="step"><h3><b>1</b> 우리 집 조건 입력</h3>
+<div class="field"><label>건물 유형</label><div class="seg">${buildings
+    .map((b, i) => B("building-" + i, b.key, "", state.building === b.key ? "chosen" : ""))
+    .join("")}</div></div>
+<div class="field"><label for="areaRange">평수 <output id="areaOut">${state.area}평 / ${formatM2(state.area)}㎡</output></label>
+<div class="areaRow"><input type="range" id="areaRange" min="8" max="80" step="1" value="${state.area}"><span class="areaNum"><input type="number" id="areaNum" min="8" max="80" step="1" value="${state.area}" inputmode="numeric" aria-label="평수 직접 입력">평</span></div>
+<div class="quick">${[18, 24, 30, 34, 40].map((n) => B("area-" + n, n + "평", "", state.area === n ? "chosen" : "")).join("")}</div>
+<small>㎡ 환산 <b class="plain" id="m2Out">${formatM2(state.area)}</b>㎡ · 전세대 전용면적 기준</small></div>
+<div class="field"><label>방 개수</label><div class="seg">${segs("rooms-", [1, 2, 3, 4, 5], state.rooms)}</div></div>
+<div class="field"><label>욕실 개수 <small>욕실 견적 연동</small></label><div class="seg">${segs("baths-", [1, 2, 3], state.baths)}</div></div>
+<div class="field"><label>시공 범위</label><div class="seg scope">${B("scope-full", "전체 올수리", "", state.scope === "full" ? "chosen" : "")}${B("scope-partial", "부분 시공", "", state.scope === "partial" ? "chosen" : "")}</div>
+${
+  state.scope === "partial"
+    ? `<div class="procs">${processes
+        .map((p) => B("proc-" + p.key, p.label, "", state.processes.includes(p.key) ? "chosen" : ""))
+        .join("")}</div><small>선택한 공정만 계산하며, 철거·보양 최소 범위가 함께 포함됩니다.</small>`
+    : `<small>기초·철거·보양부터 조명까지 포함한 전체 공사입니다.</small>`
+}</div>
+<div class="field uploadBox">
+${B("upload", plan ? "첨부한 도면 교체" : "내 도면 첨부 (선택)", "upload", "wide")}
+<small>상담 참고용입니다. 이미지는 이 기기에서만 표시되고 서버로 전송되지 않습니다.</small>
+<input hidden type="file" accept="image/png,image/jpeg,image/webp">
+${plan ? `<div class="planThumb"><img alt="첨부한 도면" src="${plan}">${B("plan", "도면 크게 보기")}${B("remove-plan", "삭제", "x", "mini")}</div>` : ""}
+</div>
+</section>
+<section class="step"><h3><b>2</b> 자재 등급 &amp; 스타일</h3>
+<div class="grades">${grades
+    .map(
+      (g, i) => `<button type="button" class="grade${state.grade === g.key ? " chosen" : ""}" data-do="grade-${i}">
+${g.featured ? '<em class="badge">기본 추천</em>' : ""}
+<strong>${g.key}</strong><span class="gRate">평당 ${g.rate}만 원</span><small>${g.tag}</small></button>`,
+    )
+    .join("")}</div>
+<small>${
+    state.scope === "full"
+      ? "전체 올수리 기준 평당 단가입니다."
+      : "부분 시공은 선택한 공정별 평수·개수·등급 단가로 합산합니다."
+  }</small>
+<div class="styles">${styles
+    .map((name, i) =>
+      B(
+        "style-" + i,
+        `<img alt="${name} 스타일 예시" src="./${i}.webp">${name}${state.style === i ? "<em>" + I("check") + "</em>" : ""}`,
+        "",
+        state.style === i ? "chosen" : "",
+      ),
+    )
+    .join("")}</div>
+</section>
+<section class="step"><h3><b>3</b> 추가 공정 <small>선택하면 바로 반영</small></h3>
+<div class="extras">${extras.map(extraRow).join("")}</div>
+</section>
+</aside>`;
+}
+
+function extraRow(e) {
+  return `<button type="button" class="extra${state.extras.includes(e.key) ? " chosen" : ""}" data-do="extra-${e.key}">
+${I(e.icon)}<span class="exText"><strong>${e.label}</strong><small>${e.note}</small></span>
+<span class="exPrice">+${(extraAmount(e, state.area) / 10000).toLocaleString("ko-KR")}만</span></button>`;
+}
+
+function simHTML() {
+  return `<section id="sim"><div class="title"><div><h2>${styles[state.style]} 스타일 예상 시안</h2><p id="simMeta">${metaLine(quoteData().meta)} 조건에 맞춘 스타일 무드입니다. 마감재는 상담 시 확정합니다.</p></div>
+<div class="tabs">${B("rooms", "공간별 보기", "layout-grid", "active")}${B("compare", "비교 보기 (A/B)", "columns-2")}${B("gallery", "갤러리", "image")}</div></div>
+<div class="hero">${photo(room)}<span>${roomNames[room]}</span><div>${B("zoom", "<u>확대</u>", "maximize")}</div></div>
+<div class="thumbs">${roomNames
+    .map((name, i) => (room === i ? "" : B("room-" + i, photo(i) + "<span>" + name + "</span>")))
+    .join("")}</div>
+<div class="caseBlock" id="cases">${casesInner()}</div></section>`;
+}
+
+function matchedCases() {
+  const bonus = [
+    ["insulation", "단열"],
+    ["sash", "샷시"],
+    ["aircon", "단내림"],
+    ["fan", "실링팬"],
+    ["door", "중문"],
+  ];
+  return cases
+    .map((c) => {
+      let score = c.type === state.building ? 40 : -20;
+      score -= c.area ? Math.abs(c.area - state.area) * 1.5 : 10;
+      bonus.forEach(([key, word]) => {
+        if (state.extras.includes(key) && c.tags.some((t) => t.includes(word))) score += 12;
+      });
+      if (state.building === "상가·사무실" && c.type === "상가·사무실") score += 60;
+      return { c, score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4)
+    .map((x) => x.c);
+}
+
+function casesInner() {
+  const list = matchedCases();
+  return `<div class="caseHead"><h3>${state.building} ${state.area}평, 실제 시공 사례</h3>
+<a href="https://m.blog.naver.com/ffffixus" target="_blank" rel="noopener noreferrer">블로그 전체 보기 ${I("chevron-right")}</a></div>
+<p class="caseSub">집고치는삼촌이 직접 시공한 현장입니다. 카드를 누르면 네이버 블로그 후기 원문이 새 창으로 열립니다.</p>
+<div class="caseGrid">${list
+    .map((c) => {
+      const i = cases.indexOf(c);
+      const pos = `${((i % 4) * 100) / 3}% ${Math.floor(i / 4) * 100}%`;
+      return `<a class="case" href="${c.url}" target="_blank" rel="noopener noreferrer">
+<span class="caseImg" role="img" aria-label="${c.name} 시공 사례" style="background-image:url(./cases.webp);background-position:${pos}"></span>
+<div class="caseBody"><strong>${c.name}</strong><span class="caseMeta">${c.areaLabel} · ${c.type}</span>
+<div class="tags">${c.tags.map((t) => `<span>${t}</span>`).join("")}</div></div></a>`;
+    })
+    .join("")}</div>`;
+}
+
+function estimateInner(q) {
+  const m = q.meta;
+  return `<section class="estCard"><h2>예상 견적</h2>
+<p class="estMeta">${metaLine(m)}</p>
+<div class="estRows">${q.rows
+    .map(
+      (r) => `<div class="item"><div class="itemMain"><span>${r.label}</span><strong>${won(r.amount)}</strong></div><small>${r.detail}</small></div>`,
+    )
+    .join("")}
+${
+  q.factor.amount
+    ? `<div class="item factor"><div class="itemMain"><span>${q.factor.label}</span><strong>${won(q.factor.amount)}</strong></div><small>${q.factor.detail}</small></div>`
+    : ""
+}</div>
+<div class="total" aria-live="polite"><span>예상 총 견적</span><strong>${won(q.total)}</strong></div>
+${notice}
+<footer>${B("download", "상세 견적서 다운로드", "file-text", "dark action")}${B("consult", "시공 상담 신청하기", "headset", "action")}</footer></section>
+<section class="matCard"><h3>적용 자재 사양 <small>${m.grade} · ${styles[state.style]}</small></h3>
+${materialsFor(m.gradeIndex, state.style)
+  .map(
+    ([key, value], i) =>
+      `<div class="material"><span class="sample s${i}"></span><strong>${key}</strong><span class="matVal">${value}</span></div>`,
+  )
+  .join("")}
+<p class="matNote">표시된 자재는 등급 기준 예시이며, 현장 상담에서 색상과 모델을 확정합니다.</p></section>`;
+}
+
+function estimateHTML(q) {
+  return `<article id="estimate">${estimateInner(q)}</article>`;
+}
+
+function footerHTML() {
+  return `<section class="faq"><h2>자주 묻는 질문</h2>${faq
+    .map(([q, a]) => `<details name="faq"><summary>${q}</summary><p>${a}</p></details>`)
+    .join("")}</section>
+<footer class="company">${contact}</footer>`;
+}
+
+function barHTML(q) {
+  return `<button type="button" class="barTotal" data-do="scroll-estimate"><small>예상 총 견적</small><strong>${won(q.total)}</strong></button>${B("consult", "상담 신청", "", "dark")}`;
+}
+
+function render() {
+  const q = quoteData();
+  $("#app").innerHTML =
+    headerHTML() +
+    `<main>${asideHTML()}${simHTML()}${estimateHTML(q)}</main>` +
+    footerHTML() +
+    `<div class="bar" id="bar">${barHTML(q)}</div>`;
+  draw();
+  bindArea();
+  const file = $("input[type=file]");
+  if (file) file.onchange = onPlanFile;
+}
+
+function paint() {
+  const q = quoteData();
+  const out = $("#areaOut");
+  if (out) out.textContent = `${state.area}평 / ${q.meta.m2}㎡`;
+  const m2 = $("#m2Out");
+  if (m2) m2.textContent = q.meta.m2;
+  const simMeta = $("#simMeta");
+  if (simMeta)
+    simMeta.textContent = `${metaLine(q.meta)} 조건에 맞춘 스타일 무드입니다. 마감재는 상담 시 확정합니다.`;
+  document.querySelectorAll(".extra").forEach((el) => {
+    const e = extras.find((x) => el.dataset.do === "extra-" + x.key);
+    const price = el.querySelector(".exPrice");
+    if (e && price) price.textContent = `+${(extraAmount(e, state.area) / 10000).toLocaleString("ko-KR")}만`;
+  });
+  document.querySelectorAll("[data-do^='area-']").forEach((el) => {
+    el.classList.toggle("chosen", el.dataset.do === "area-" + state.area);
+  });
+  const est = $("#estimate");
+  if (est) est.innerHTML = estimateInner(q);
+  const cs = $("#cases");
+  if (cs) cs.innerHTML = casesInner();
+  const bar = $("#bar");
+  if (bar) bar.innerHTML = barHTML(q);
+  draw();
+}
+
+function bindArea() {
+  const range = $("#areaRange");
+  const num = $("#areaNum");
+  const clamp = (v) => Math.min(80, Math.max(8, Math.round(Number(v) || 8)));
+  if (range)
+    range.oninput = (e) => {
+      state.area = clamp(e.target.value);
+      if (num) num.value = state.area;
+      paint();
+    };
+  if (num) {
+    num.oninput = (e) => {
+      if (e.target.value === "") return;
+      state.area = clamp(e.target.value);
+      if (range) range.value = state.area;
+      paint();
+    };
+    num.onchange = (e) => {
+      state.area = clamp(e.target.value);
+      e.target.value = state.area;
+      if (range) range.value = state.area;
+      paint();
+    };
+  }
+}
+
+async function onPlanFile(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const bitmap = await createImageBitmap(f);
+    const c = document.createElement("canvas");
+    const ratio = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+    c.width = bitmap.width * ratio;
+    c.height = bitmap.height * ratio;
+    c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
+    plan = c.toDataURL("image/webp", 0.8);
+    render();
+  } catch {
+    alert("이미지 파일을 확인해 주세요. JPG · PNG · WebP만 올릴 수 있습니다.");
+  }
+}
+
 function show(title, body, large = false) {
   modal.className = large ? "large" : "";
-  modal.innerHTML =
-    B("close", "", "x", "close") + "<h2>" + title + "</h2>" + body;
+  modal.innerHTML = B("close", "", "x", "close") + "<h2>" + title + "</h2>" + body;
   draw();
-  modal.showModal();
+  if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
 }
-function edit(image) {
-  show(
-    image ? "업로드한 평면도" : "아파트 검색 및 직접 입력",
-    `${image ? '<img class="preview" src="' + image + '">' : '<input id="query" placeholder="지역이나 아파트 이름 검색"><div id="list" style="max-height:32vh;overflow:auto"></div><p>단지와 면적은 예시입니다. 전국 어디든 직접 입력하세요.</p>'}
-<form>아파트 또는 주소<input required maxlength="70" name="home" value="${image ? "내 평면도" : esc(state.home)}">면적 (평)<input required type="number" name="area" value="${state.area}" min="1" max="500"><button class="dark action">평면도 적용</button></form>`,
+
+function summaryText(q) {
+  const m = q.meta;
+  const lines = [
+    `[집고치는삼촌 예상 견적서]`,
+    `- 현장: ${m.building} ${m.area}평 (${m.m2}㎡)`,
+    `- 조건: ${m.grade} · ${scopeLabel(m.scope)} · 방 ${m.rooms}개 / 욕실 ${m.baths}개 · ${styles[state.style]}`,
+    ``,
+    `[항목별 내역]`,
+    ...q.rows.map((r) => `- ${r.label}: ${won(r.amount)} (${r.detail})`),
+  ];
+  if (q.factor.amount)
+    lines.push(`- ${q.factor.label}: ${won(q.factor.amount)} (${q.factor.detail})`);
+  lines.push(
+    ``,
+    `[예상 총 견적] ${won(q.total)}`,
+    `※ 본 견적은 표준 단가 기준 예상치이며, 현장 상태(철거 범위·단열·배관·샷시 등)에 따라 달라질 수 있으므로 정확한 금액은 방문 실측 및 상담이 필요합니다.`,
+    `문의: 0507-1357-1254 | blog.naver.com/ffffixus`,
   );
-  if (!image) {
-    const search = () => {
-      const term = $("#query").value.trim();
-      const compact = term.replace(/\s/g, "");
-      const list = $("#list");
-      list.innerHTML = homes
-        .map(([name, a, sample], i) =>
-          (name + a + "평").replaceAll(" ", "").includes(compact)
-            ? B(
-                "apt" + i,
-                name + (sample ? " · 예시 " : " · ") + a + "평",
-                "building-2",
-                "wide",
-              )
-            : "",
+  return lines.join("\n");
+}
+
+function download() {
+  const q = quoteData();
+  const m = q.meta;
+  const dateStr = new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
+  const catRows = q.rows.filter((r) => r.key !== "extras");
+  const sheet = `<div class="quote-sheet" id="quote-sheet">
+<div class="qs-head"><div><strong>집고치는삼촌 · 상세 예상 견적서</strong>
+<p>${dateStr} 발행 · ${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)}</p>
+<p>방 ${m.rooms}개 / 욕실 ${m.baths}개 · ${styles[state.style]} 스타일</p></div>
+<div class="qs-biz"><span>엉클디자인by집고치는삼촌</span><span>부산 동래구 명안로71번길 3 1층</span><span>0507-1357-1254</span></div></div>
+${notice}
+<h4>1. 공정별 내역</h4>
+${catRows
+    .map(
+      (r) => `<div class="qs-row"><span>${r.label}<small>${r.detail}</small></span><strong>${won(r.amount)}</strong></div>`,
+    )
+    .join("")}
+<div class="qs-row sub"><span>공정 소계</span><strong>${won(catRows.reduce((s, r) => s + r.amount, 0))}</strong></div>
+<h4>2. 추가 공정</h4>
+${
+  q.extraRows.length
+    ? q.extraRows
+        .map(
+          (r) => `<div class="qs-row"><span>${r.label}<small>${r.detail}</small></span><strong>+${won(r.amount)}</strong></div>`,
         )
-        .join("");
-      const fields = $("form").elements;
-      if (!term) {
-        fields.home.value = state.home;
-        fields.area.value = state.area;
-        return;
-      }
-      const size = term.match(/(\d+)\s*평$/);
-      fields.home.value = term.replace(/\d+\s*평$/, "").trim();
-      fields.area.value = size?.[1] || "";
-      if (!list.childElementCount) {
-        list.textContent = "등록된 단지가 없습니다. 아래에서 단지명과 평형을 확인해 주세요. 기본 예시 도면이 표시됩니다.";
-      }
-    };
-    $("#query").maxLength = 70;
-    $("#query").oninput = search;
-    search();
-  }
-  $("form").onsubmit = (e) => {
-    e.preventDefault();
-    const data = new FormData(e.target);
-    if (!data.get("home").trim()) return;
-    state.home = data.get("home").trim();
-    state.area = +data.get("area");
-    plan = image;
-    alternate = false;
-    room = 0;
-    refresh();
+        .join("")
+    : `<div class="qs-row"><span>선택한 추가 공정 없음</span><strong>0 원</strong></div>`
+}
+${
+  q.factor.amount
+    ? `<h4>3. 건물 유형 계수</h4><div class="qs-row"><span>${q.factor.label}<small>${q.factor.detail}</small></span><strong>+${won(q.factor.amount)}</strong></div>`
+    : ""
+}
+<div class="qs-total"><span>예상 총 견적</span><strong>${won(q.total)}</strong></div>
+<p class="qs-foot">※ 샷시·확장·단열·배관 상태에 따른 추가 공정은 현장 실측 후 별도 안내됩니다.<br>집고치는삼촌 · 부산 동래구 명안로71번길 3 1층 · 0507-1357-1254</p>
+</div>
+<div class="qs-actions">${B("print-quote", "PDF 저장 / 인쇄", "file-text", "dark action")}${B("save-png", "견적서 이미지(PNG) 저장", "image", "action")}${B("copy-quote", "카톡 공유용 텍스트 복사", "", "wide")}</div>`;
+  show("상세 예상 견적서", sheet, true);
+}
+
+function saveQuotePng() {
+  const q = quoteData();
+  const m = q.meta;
+  const dateStr = new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
+  const catRows = q.rows.filter((r) => r.key !== "extras");
+  const all = [
+    ...catRows.map((r) => ({ label: r.label, detail: r.detail, amount: won(r.amount) })),
+    ...q.extraRows.map((r) => ({ label: r.label, detail: r.detail, amount: "+" + won(r.amount) })),
+  ];
+  const factorRows = q.factor.amount
+    ? [{ label: q.factor.label, detail: q.factor.detail, amount: "+" + won(q.factor.amount) }]
+    : [];
+  const rowsH = (all.length + factorRows.length) * 76;
+  const H = Math.max(1754, 780 + rowsH + 220);
+  const c = document.createElement("canvas");
+  c.width = 1240;
+  c.height = H;
+  const ctx = c.getContext("2d");
+  const W = 1096;
+  const L = 72;
+  const cut = (text, max) => (text.length > max ? text.slice(0, max - 1) + "…" : text);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, H);
+  ctx.fillStyle = "#25263b";
+  ctx.fillRect(0, 0, 1240, 186);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 44px sans-serif";
+  ctx.fillText("집고치는삼촌 · 상세 예상 견적서", L, 86);
+  ctx.font = "24px sans-serif";
+  ctx.fillStyle = "#d9daf3";
+  ctx.fillText("엉클디자인by집고치는삼촌 | 부산 동래구 명안로71번길 3 1층 | 0507-1357-1254", L, 140);
+
+  let y = 250;
+  ctx.fillStyle = "#202039";
+  ctx.font = "bold 30px sans-serif";
+  ctx.fillText(`${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)}`, L, y);
+  ctx.font = "22px sans-serif";
+  ctx.fillStyle = "#595960";
+  ctx.textAlign = "right";
+  ctx.fillText(`발행일 ${dateStr}`, L + W, y);
+  ctx.textAlign = "left";
+  y += 40;
+  ctx.fillText(`방 ${m.rooms}개 / 욕실 ${m.baths}개 · ${styles[state.style]} 스타일`, L, y);
+
+  y += 30;
+  ctx.fillStyle = "#fff5df";
+  ctx.fillRect(L, y, W, 92);
+  ctx.fillStyle = "#d88b23";
+  ctx.fillRect(L, y, 8, 92);
+  ctx.fillStyle = "#753c05";
+  ctx.font = "bold 21px sans-serif";
+  ctx.fillText("※ 본 견적은 표준 단가 기준 예상치이며, 현장 상태(철거 범위·단열·배관·샷시 등)에 따라", L + 26, y + 38);
+  ctx.fillText("달라질 수 있으므로 정확한 금액은 방문 실측 및 상담이 필요합니다.", L + 26, y + 70);
+  y += 92;
+
+  const section = (title) => {
+    y += 62;
+    ctx.fillStyle = "#25263b";
+    ctx.font = "bold 26px sans-serif";
+    ctx.fillText(title, L, y);
+    y += 14;
+    ctx.fillRect(L, y, W, 3);
   };
+  const row = (label, detail, amount) => {
+    y += 44;
+    ctx.fillStyle = "#202039";
+    ctx.font = "bold 24px sans-serif";
+    ctx.fillText(cut(label, 34), L, y);
+    ctx.textAlign = "right";
+    ctx.fillText(amount, L + W, y);
+    ctx.textAlign = "left";
+    if (detail) {
+      y += 26;
+      ctx.fillStyle = "#6a6a76";
+      ctx.font = "19px sans-serif";
+      ctx.fillText(cut(detail, 62), L, y);
+    }
+    y += 8;
+    ctx.fillStyle = "#ececf2";
+    ctx.fillRect(L, y, W, 1);
+  };
+
+  y += 26;
+  section("1. 공정별 내역");
+  catRows.forEach((r) => row(r.label, r.detail, won(r.amount)));
+  section("2. 추가 공정");
+  if (q.extraRows.length) {
+    q.extraRows.forEach((r) => row(r.label, r.detail, "+" + won(r.amount)));
+  } else {
+    row("선택한 추가 공정 없음", "", "0 원");
+  }
+  if (factorRows.length) {
+    section("3. 건물 유형 계수");
+    factorRows.forEach((r) => row(r.label, r.detail, r.amount));
+  }
+
+  y += 74;
+  ctx.fillStyle = "#f5f5fe";
+  ctx.fillRect(L, y - 48, W, 86);
+  ctx.fillStyle = "#25263b";
+  ctx.font = "bold 34px sans-serif";
+  ctx.fillText("예상 총 견적", L + 22, y + 10);
+  ctx.textAlign = "right";
+  ctx.fillText(won(q.total), L + W - 22, y + 10);
+  ctx.textAlign = "left";
+
+  ctx.fillStyle = "#666672";
+  ctx.font = "20px sans-serif";
+  ctx.fillText("※ 샷시·확장·단열·배관 상태에 따른 추가 공정은 현장 실측 후 별도 안내됩니다.", L, H - 96);
+  ctx.fillText("상담 문의 0507-1357-1254 | blog.naver.com/ffffixus | 인스타 @design_by_uncle", L, H - 58);
+
+  const a = document.createElement("a");
+  a.href = c.toDataURL("image/png");
+  a.download = `집고치는삼촌_견적서_${m.building}_${m.area}평_${m.grade}.png`;
+  a.click();
 }
-function refresh() {
-  modal.close();
-  render();
+
+function copyQuoteText() {
+  const txt = summaryText(quoteData());
+  const done = () =>
+    alert("견적 요약이 복사되었습니다. 카카오톡 등에 붙여넣기 해 주세요.");
+  if (navigator.clipboard?.writeText)
+    navigator.clipboard.writeText(txt).then(done, () => alert(txt));
+  else alert(txt);
 }
+
 function consult() {
+  const q = quoteData();
   if (import.meta.env.VITE_GITHUB_PAGES === "true") {
     return show(
       "시공 상담 신청",
-      `${notice}<h4>${summary()}<br>${won(quote(state).total)}</h4>
-      <p>전화 또는 네이버 예약/문의로 신청해 주세요. 선택한 견적은 자동 전송되지 않으니 다운로드한 견적서를 상담 시 공유해 주세요.</p>
-      ${B("download", "상세 견적서 다운로드", "file-text", "action")}
-      <br>${contact}`,
+      `${notice}<h4>${metaLine(q.meta)}<br>${won(q.total)}</h4>
+<p>전화 또는 네이버 예약/문의로 신청해 주세요. 선택한 견적은 자동 전송되지 않으니 상세 견적서를 저장해 상담 시 함께 보내 주시면 정확합니다.</p>
+${B("download", "상세 견적서 다운로드", "file-text", "action")}
+<br>${contact}`,
     );
   }
   show(
     "시공 상담 신청",
-    `${notice}${contact}<p>전국 시공 가능 · 주요 시공 지역 부산</p><h4>${summary()}<br>${won(quote(state).total)}</h4><form>성함<input required name="name" pattern=".*\\S.*" maxlength="40">휴대폰 번호<input required type="tel" name="phone" placeholder="010-1234-5678" pattern="01[016789]-?[0-9]{3,4}-?[0-9]{4}">시공 지역<input name="city" required pattern=".*\\S.*" maxlength="60" placeholder="부산 해운대구">상담 내용 (선택)<textarea name="message" maxlength="1000"></textarea><small>집고치는삼촌은 상담을 위해 입력 정보와 견적을 90일간 보관합니다. 동의를 거부하면 접수할 수 없습니다.</small><label><input required type="checkbox" name="agree">개인정보 수집 및 이용에 동의합니다.</label><button class="dark action">상담 신청하기</button><output></output></form>`,
+    `${notice}${contact}<p>전국 시공 가능 · 주요 시공 지역 부산</p><h4>${metaLine(q.meta)}<br>${won(q.total)}</h4><form>성함<input required name="name" pattern=".*\\S.*" maxlength="40">휴대폰 번호<input required type="tel" name="phone" placeholder="010-1234-5678" pattern="01[016789]-?[0-9]{3,4}-?[0-9]{4}">시공 지역<input name="city" required pattern=".*\\S.*" maxlength="60" placeholder="부산 해운대구">상담 내용 (선택)<textarea name="message" maxlength="1000"></textarea><small>집고치는삼촌은 상담을 위해 입력 정보와 견적을 90일간 보관합니다. 동의를 거부하면 접수할 수 없습니다.</small><label><input required type="checkbox" name="agree">개인정보 수집 및 이용에 동의합니다.</label><button class="dark action">상담 신청하기</button><output></output></form>`,
   );
   $("form").onsubmit = async (e) => {
     e.preventDefault();
@@ -347,17 +740,14 @@ function consult() {
       const r = await fetch("/api/consult", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...state, ...data }),
+        body: JSON.stringify({ ...state, m2: q.meta.m2, ...data }),
       });
       if (!r.ok) throw Error();
       const result = await r.json();
       if (form.isConnected && modal.open)
         show(
           "상담 신청이 완료되었습니다",
-          "<p>접수 번호 #" +
-            result.id +
-            "</p>" +
-            B("close", "확인", "", "dark action"),
+          "<p>접수 번호 #" + result.id + "</p>" + B("close", "확인", "", "dark action"),
         );
     } catch {
       form.querySelector("output").textContent =
@@ -366,212 +756,157 @@ function consult() {
     }
   };
 }
-function download() {
-  const { lines, total } = quote(state);
-  const [[, base], ...options] = lines;
-  const dateStr = new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
-  const baseItems = [
-    "주방 · 기본 주방 시공",
-    "욕실 · 기본 욕실 시공",
-    "도배 · 기본 벽지 마감",
-    "마루 · 기본 바닥 시공",
-    "조명 · 기본 LED 설치",
-  ];
-  const sheetHtml = `<div class="quote-sheet" id="quote-sheet">
-    <div class="qs-head">
-      <div><strong>집고치는삼촌 · 상세 예상 견적서</strong><p>${dateStr} 발행 · ${info()} (${Math.round(state.area * 3.3058)}㎡) · ${styles[state.style]}</p></div>
-      <div class="qs-biz"><span>엉클디자인by집고치는삼촌</span><span>부산 동래구 명안로71번길 3 1층 · 0507-1357-1254</span></div>
-    </div>
-    ${notice}
-    <h4>기본 전체 리모델링</h4>
-    <div class="qs-row"><span>${state.area}평 × 2,000,000원</span><strong>${won(base)}</strong></div>
-    <ul class="qs-list">${baseItems.map((x) => `<li>${x}</li>`).join("")}</ul>
-    <h4>선택 옵션 및 고급형 차액</h4>
-    ${options.map(([name, price]) => `<div class="qs-row"><span>${name}</span><strong>+${won(price)}</strong></div>`).join("") || `<div class="qs-row"><span>추가 선택 옵션 없음</span><strong>0 원</strong></div>`}
-    <div class="qs-row"><span>추가 금액 소계</span><strong>${won(total - base)}</strong></div>
-    <div class="qs-total"><span>예상 총 견적</span><strong>${won(total)}</strong></div>
-    <p class="qs-foot">※ 샷시 교체 및 철거·단열·배관 상태에 따른 추가 공정은 현장 실측 후 별도 안내됩니다.</p>
-  </div>
-  <div class="qs-actions">
-    ${B("print-quote", "PDF 저장 / 인쇄", "file-text", "dark action")}
-    ${B("save-png", "견적서 이미지(PNG) 저장", "image", "action")}
-    ${B("copy-quote", "카톡 공유용 텍스트 복사", "", "wide")}
-  </div>`;
-  show("상세 예상 견적서", sheetHtml, true);
-}
-function saveQuotePng() {
-  const { lines, total } = quote(state);
-  const [[, base], ...options] = lines;
-  const dateStr = new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
-  const c = document.createElement("canvas");
-  c.width = 1240;
-  c.height = 1754;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.fillStyle = "#25263b";
-  ctx.fillRect(0, 0, c.width, 190);
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 46px sans-serif";
-  ctx.fillText("집고치는삼촌 · 상세 예상 견적서", 72, 92);
-  ctx.font = "26px sans-serif";
-  ctx.fillStyle = "#d9daf3";
-  ctx.fillText("엉클디자인by집고치는삼촌 | 부산 동래구 명안로71번길 3 1층 | 0507-1357-1254", 72, 146);
 
-  let y = 255;
-  ctx.fillStyle = "#202039";
-  ctx.font = "bold 32px sans-serif";
-  ctx.fillText(`${state.home} ${state.area}평 (${Math.round(state.area * 3.3058)}㎡) · ${styles[state.style]}`, 72, y);
-  ctx.font = "24px sans-serif";
-  ctx.fillStyle = "#595960";
-  ctx.fillText(`발행일: ${dateStr}`, 950, y);
-
-  y += 42;
-  ctx.fillStyle = "#fff5df";
-  ctx.fillRect(72, y, 1096, 104);
-  ctx.fillStyle = "#d88b23";
-  ctx.fillRect(72, y, 8, 104);
-  ctx.fillStyle = "#753c05";
-  ctx.font = "bold 22px sans-serif";
-  ctx.fillText("※ 본 견적은 표준 단가 기준 예상치이며, 현장 상태(철거 범위·단열·배관·샷시 등)에 따라", 98, y + 42);
-  ctx.fillText("달라질 수 있으므로 정확한 금액은 방문 실측 및 상담이 필요합니다.", 98, y + 78);
-
-  const section = (title) => {
-    y += 66;
-    ctx.fillStyle = "#25263b";
-    ctx.font = "bold 28px sans-serif";
-    ctx.fillText(title, 72, y);
-    y += 16;
-    ctx.fillRect(72, y, 1096, 3);
-  };
-  const row = (left, right, bold = false) => {
-    y += 52;
-    ctx.fillStyle = "#202039";
-    ctx.font = `${bold ? "bold " : ""}26px sans-serif`;
-    ctx.fillText(left, 72, y);
-    ctx.textAlign = "right";
-    ctx.fillText(right, 1168, y);
-    ctx.textAlign = "left";
-    y += 18;
-    ctx.fillStyle = "#e6e6ee";
-    ctx.fillRect(72, y, 1096, 1);
-  };
-
-  y += 120;
-  section("1. 기본 전체 리모델링 (평당 200만 원)");
-  row(`${state.area}평 × 2,000,000원 (주방·욕실·도배·마루·조명 기본 포함)`, won(base), true);
-  y += 42;
-  ctx.fillStyle = "#4c4c58";
-  ctx.font = "22px sans-serif";
-  ctx.fillText("포함 공정: 기본 주방 시공 · 기본 욕실 시공 · 기본 벽지 마감 · 기본 바닥 시공 · 기본 LED 조명", 72, y);
-
-  y += 30;
-  section("2. 선택 옵션 및 고급형 차액");
-  if (options.length) {
-    options.forEach(([name, price]) => row(name, `+${won(price)}`));
-  } else {
-    row("추가 선택 옵션 없음", "0 원");
-  }
-  row("추가 금액 소계", won(total - base), true);
-
-  y += 68;
-  ctx.fillStyle = "#f5f5fe";
-  ctx.fillRect(72, y - 46, 1096, 86);
-  ctx.fillStyle = "#25263b";
-  ctx.font = "bold 36px sans-serif";
-  ctx.fillText("예상 총 견적", 96, y + 10);
-  ctx.textAlign = "right";
-  ctx.fillText(won(total), 1144, y + 10);
-  ctx.textAlign = "left";
-
-  ctx.fillStyle = "#666672";
-  ctx.font = "22px sans-serif";
-  ctx.fillText("※ 샷시 교체는 별도 실측 견적이며, 고급형 옵션은 기본 공정과의 차액만 반영되었습니다.", 72, 1640);
-  ctx.fillText("상담 문의: 0507-1357-1254 | 블로그: blog.naver.com/ffffixus | 인스타: @design_by_uncle", 72, 1682);
-
-  const a = document.createElement("a");
-  a.href = c.toDataURL("image/png");
-  a.download = `집고치는삼촌_${state.home.replace(/[^가-힣a-zA-Z0-9 -]/g, "_")}_${state.area}평_견적서.png`;
-  a.click();
-}
-function copyQuoteText() {
-  const { lines, total } = quote(state);
-  const [[, base], ...options] = lines;
-  const txt = [
-    `[집고치는삼촌 예상 견적서]`,
-    `- 현장: ${state.home} ${state.area}평 (${styles[state.style]})`,
-    `- 기본 리모델링(평당 200만): ${won(base)}`,
-    options.length ? `- 추가 옵션: ${options.map(([n, p]) => `${n}(+${won(p)})`).join(", ")}` : `- 추가 옵션: 없음`,
-    `- 예상 총 견적: ${won(total)}`,
-    `※ 표준 단가 기준 예상치이며 정확한 금액은 방문 실측 및 상담이 필요합니다.`,
-    `문의: 0507-1357-1254`,
-  ].join("\n");
-  navigator.clipboard?.writeText(txt).then(
-    () => alert("견적 요약이 복사되었습니다. 카카오톡 등에 붙여넣기 해주세요!"),
-    () => alert(txt),
+function menu() {
+  show(
+    "집고치는삼촌",
+    '<div class="stack">' +
+      B("scroll-calc", "견적 계산기") +
+      B("scroll-cases", "시공 사례") +
+      B("consult", "상담 신청") +
+      B("download", "상세 견적서") +
+      B("save", "내 프로젝트") +
+      B("profile", "로그인 / 별명") +
+      "</div>" +
+      contact,
   );
 }
+
+function profile() {
+  show(
+    "이 기기에서 로그인",
+    '<p>별명으로 이 브라우저의 프로젝트를 구분합니다. 비밀번호 보호나 기기 간 동기화는 제공되지 않습니다.</p><form><input required maxlength="8" placeholder="별명"><button class="dark action">로그인</button></form>' +
+      B("logout", "로그아웃"),
+  );
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    localStorage.nickname = $("form input").value.trim();
+    render();
+  };
+}
+
+function project() {
+  const key = "project-" + (localStorage.nickname || "");
+  const saved = JSON.parse(localStorage.getItem(key) || "null");
+  const q = quoteData();
+  show(
+    "내 프로젝트",
+    "<p>이 브라우저에 한 개의 프로젝트를 저장합니다.</p><h4>" +
+      metaLine(q.meta) +
+      "<br>" +
+      won(q.total) +
+      "</h4>" +
+      B("store", saved ? "현재 설정으로 덮어쓰기" : "현재 설정 저장", "", "dark action") +
+      (saved
+        ? B("load", saved.label || "저장한 프로젝트 불러오기", "", "wide")
+        : ""),
+  );
+  $("[data-do=store]").onclick = () => {
+    try {
+      localStorage.setItem(
+        key,
+        JSON.stringify({ state, label: `${state.building} ${state.area}평 · ${state.grade}` }),
+      );
+      show("저장 완료", "<p>내 프로젝트에서 다시 불러올 수 있습니다.</p>");
+    } catch {
+      alert("저장 공간이 부족합니다.");
+    }
+  };
+  if (saved)
+    $("[data-do=load]").onclick = () => {
+      state = { ...state, ...saved.state };
+      modal.close();
+      render();
+    };
+}
+
 document.onclick = (e) => {
   const el = e.target.closest("[data-do]");
   if (!el) return;
-  const action = el.dataset.do,
-    i = +action.match(/\d+$/)?.[0];
-  if (action.startsWith("apt")) {
-    const [name, a] = homes[i];
-    $("form").elements.home.value = name;
-    $("form").elements.area.value = a;
-    $("form").elements.area.focus();
-    return;
+  const action = el.dataset.do;
+  const num = +action.match(/-(\d+)$/)?.[1];
+  if (action.startsWith("building-")) {
+    state.building = buildings[num].key;
+    return render();
   }
-  if (action.startsWith("style")) {
-    state.style = i;
-    alternate = false;
+  if (action.startsWith("area-")) {
+    state.area = +action.slice(5);
+    return render();
+  }
+  if (action.startsWith("rooms-")) {
+    state.rooms = num;
+    return render();
+  }
+  if (action.startsWith("baths-")) {
+    state.baths = num;
+    return render();
+  }
+  if (action.startsWith("grade-")) {
+    state.grade = grades[num].key;
+    return render();
+  }
+  if (action.startsWith("style-")) {
+    state.style = num;
     room = 0;
-    return refresh();
-  }
-  if (action.startsWith("opt")) {
-    state.selected = state.selected.includes(i)
-      ? state.selected.filter((n) => n !== i)
-      : [...state.selected, i];
-    room = { 1: 1, 2: 3, 4: 2, 6: 1 }[i] || 0;
-    refresh();
+    render();
+    if (modal.open) modal.close();
     return;
   }
-  if (/^room\d/.test(action)) {
-    room = i;
-    return refresh();
+  if (action.startsWith("proc-")) {
+    const key = action.slice(5);
+    state.processes = state.processes.includes(key)
+      ? state.processes.filter((k) => k !== key)
+      : [...state.processes, key];
+    return render();
+  }
+  if (action.startsWith("extra-")) {
+    const key = action.slice(6);
+    state.extras = state.extras.includes(key)
+      ? state.extras.filter((k) => k !== key)
+      : [...state.extras, key];
+    return render();
+  }
+  if (action.startsWith("room-")) {
+    room = num;
+    return render();
   }
   switch (action) {
     case "close":
       return modal.close();
     case "home":
-    case "sim":
-    case "estimate":
       modal.close();
-      return $(action === "home" ? "header" : "#" + action).scrollIntoView({
-        behavior: "smooth",
-      });
+      return window.scrollTo({ top: 0, behavior: "smooth" });
+    case "scroll-calc":
+      modal.close();
+      return $("#calc")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    case "scroll-cases":
+      modal.close();
+      return $("#cases")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    case "scroll-estimate":
+      return $("#estimate")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    case "scope-full":
+      state.scope = "full";
+      return render();
+    case "scope-partial":
+      state.scope = "partial";
+      if (!state.processes.length) state.processes = ["paper", "floor"];
+      return render();
     case "menu":
-      return show(
-        "집고치는삼촌",
-        '<div class="stack">' + nav() + B("profile", "로컬 로그인") + "</div>",
-      );
-    case "search":
-      return edit("");
+      return menu();
     case "upload":
-      return $("input[type=file]").click();
+      return $("input[type=file]")?.click();
+    case "remove-plan":
+      plan = "";
+      return render();
     case "plan":
-      return show(info(), '<img class="preview" src="' + floorPlan() + '">');
-    case "generate":
-      return runAiGenerate();
+      return show("첨부한 도면", '<img class="preview" src="' + plan + '">');
     case "zoom":
       return show(
-        rooms[room],
+        roomNames[room],
         '<div style="overflow:hidden">' +
           photo(room) +
-          "</div>" +
-          "<p>" +
-          summary() +
+          "</div><p>" +
+          `${styles[state.style]} · ${metaLine(quoteData().meta)}` +
           "</p>",
         true,
       );
@@ -579,88 +914,37 @@ document.onclick = (e) => {
       return show(
         "공간별 보기",
         '<div class="grid">' +
-          rooms.map((r, j) => B("room" + j, photo(j) + r)).join("") +
+          roomNames.map((r, j) => B("room-" + j, photo(j) + r)).join("") +
           "</div>",
         true,
       );
     case "gallery":
       return show(
-        "스타일 포트폴리오",
-        contact +
-          '<p>인테리어 시뮬레이션 예시</p><div class="grid">' +
-          styles.map((s, j) => B("style" + j, photo(0, j) + s)).join("") +
-          "</div>",
+        "스타일 갤러리",
+        '<div class="grid">' +
+          styles.map((s, j) => B("style-" + j, photo(0, j) + s)).join("") +
+          "</div>" +
+          '<p>마음에 드는 스타일을 누르면 계산기에 적용됩니다.</p>',
         true,
       );
     case "compare": {
+      const others = styles.map((s, j) => ({ s, j })).filter((x) => x.j !== state.style);
       show(
         "스타일 비교 (A/B)",
-        "<select>" +
-          styles
-            .map((s, j) =>
-              j === state.style
-                ? ""
-                : '<option value="' + j + '">' + s + "</option>",
-            )
-            .join("") +
-          '</select><div class="grid"></div>',
+        `<select aria-label="비교할 스타일">${others
+          .map((x) => '<option value="' + x.j + '">' + x.s + "</option>")
+          .join("")}</select><div class="grid compare"></div>`,
         true,
       );
-      const compare = () =>
-        ($(".grid").innerHTML = [state.style, +$("select").value]
-          .map((j) =>
-            B(
-              "style" + j,
-              photo(0, j) +
-                styles[j] +
-                " · " +
-                won(quote({ ...state, style: j }).total),
-            ),
-          )
-          .join(""));
-      $("select").onchange = compare;
-      return compare();
+      const paintCompare = () => {
+        const j = +$("select").value;
+        $(".grid").innerHTML = [state.style, j]
+          .map((k) => B("style-" + k, photo(0, k) + styles[k] + " 스타일"))
+          .join("");
+      };
+      $("select").onchange = paintCompare;
+      return paintCompare();
     }
-    case "tour": {
-      show(
-        "3D 투어 (베타)",
-        '<p>슬라이더를 움직여 공간별 예시 이미지를 둘러보세요.</p><div class="stage"><div>' +
-          rooms
-            .map(
-              (r, j) =>
-                '<figure style="transform:rotateY(' +
-                j * 90 +
-                'deg) translateZ(32cqw)">' +
-                photo(j) +
-                "<span>" +
-                r +
-                "</span></figure>",
-            )
-            .join("") +
-          '</div></div><input type="range" min="0" max="360" value="0">',
-        true,
-      );
-      $("dialog input").oninput = (e) =>
-        ($(".stage div").style.transform =
-          "translateZ(-32cqw) rotateY(-" + e.target.value + "deg)");
-      return;
-    }
-    case "material":
-      return show(
-        el.querySelector("strong").textContent,
-        "<p>" +
-          styles[state.style] +
-          " · " +
-          el.innerText +
-          "</p><p>현장 상담 시 색상과 모델을 확정합니다.</p>" +
-          B("consult", "자재 상담 신청", "", "dark action"),
-      );
-    case "service":
-      return show(
-        "전국 시공 상담",
-        "<h4>집고치는삼촌 · 부산 중심 전국 서비스</h4><p>시공 지역을 남겨주시면 담당 시공팀 배정을 요청할 수 있습니다.</p>" +
-          B("consult", "시공 상담 신청", "", "dark action"),
-      );
     case "consult":
       return consult();
     case "download":
@@ -672,95 +956,13 @@ document.onclick = (e) => {
     case "copy-quote":
       return copyQuoteText();
     case "profile":
-      show(
-        "이 기기에서 로그인",
-        '<p>별명으로 이 브라우저의 프로젝트를 구분합니다. 비밀번호 보호나 기기 간 동기화는 제공되지 않습니다.</p><form><input required maxlength="8" placeholder="별명"><button class="dark action">로그인</button></form>' +
-          B("logout", "로그아웃"),
-      );
-      $("form").onsubmit = (e) => {
-        e.preventDefault();
-        localStorage.nickname = $("form input").value.trim();
-        refresh();
-      };
-      return;
+      return profile();
     case "logout":
       localStorage.removeItem("nickname");
-      return refresh();
-    case "save": {
-      const key = "project-" + (localStorage.nickname || ""),
-        saved = JSON.parse(localStorage.getItem(key) || "null");
-      show(
-        "내 프로젝트",
-        "<p>이 브라우저에 한 개의 프로젝트를 저장합니다.</p><h4>" +
-          summary() +
-          "</h4>" +
-          B(
-            "store",
-            saved ? "현재 설정으로 덮어쓰기" : "현재 설정 저장",
-            "",
-            "dark action",
-          ) +
-          (saved
-            ? B(
-                "load",
-                esc(saved.state.home) + " " + saved.state.area + "평 불러오기",
-                "",
-                "wide",
-              )
-            : ""),
-      );
-      $("[data-do=store]").onclick = () => {
-        try {
-          localStorage.setItem(key, JSON.stringify({ state, plan }));
-          show("저장 완료", "<p>내 프로젝트에서 다시 불러올 수 있습니다.</p>");
-        } catch {
-          alert("저장 공간이 부족합니다.");
-        }
-      };
-      if (saved)
-        $("[data-do=load]").onclick = () => {
-          state = saved.state;
-          plan = saved.plan;
-          room = 0;
-          refresh();
-        };
-      return;
-    }
+      return render();
+    case "save":
+      return project();
   }
 };
-async function runAiGenerate() {
-  if (generating) return;
-  generating = true;
-  render();
-  try {
-    const src = floorPlan();
-    const img = await new Promise((res, rej) => {
-      const i = new window.Image();
-      i.crossOrigin = "anonymous";
-      i.onload = () => res(i);
-      i.onerror = rej;
-      i.src = src;
-    });
-    const c = document.createElement("canvas");
-    const r = Math.min(1, 512 / Math.max(img.width, img.height));
-    c.width = Math.max(64, Math.round(img.width * r));
-    c.height = Math.max(64, Math.round(img.height * r));
-    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-    const blob = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.85));
-    const fd = new FormData();
-    fd.append("style", styles[state.style]);
-    fd.append("room", aiRoomNames[room] || "living");
-    fd.append("options", state.selected.map((i) => aiOptMap[i]).filter(Boolean).join(", "));
-    if (blob) fd.append("image", blob, "plan.jpg");
-    const resp = await fetch(AI_WORKER_URL, { method: "POST", body: fd });
-    const data = await resp.json();
-    if (!data.ok || !data.image) throw new Error(data.error || "생성 실패");
-    aiImages[`${state.style}-${room}`] = "data:image/jpeg;base64," + data.image;
-  } catch (err) {
-    alert("AI 시안 생성에 실패했습니다: " + (err?.message || "잠시 후 다시 시도해 주세요."));
-  } finally {
-    generating = false;
-    render();
-  }
-}
+
 render();
