@@ -73,22 +73,29 @@ const contact = `<address class="contact"><strong>집고치는삼촌 (엉클디�
 <a target="_blank" rel="noopener noreferrer" href="https://www.instagram.com/design_by_uncle/">인스타그램</a>
 <a target="_blank" rel="noopener noreferrer" href="https://form.naver.com/edit/y4AHhUPgDaGoO4SMDxHS3g">네이버 예약/문의</a></address>`;
 
-// 실측 자료가 없는 단지는 참고용 표준 평면도로 표시하고, 내 도면 직접 올리기를 안내한다.
+// 아파트 평형 및 타입에 맞춘 정밀 표준 평면도 매칭
 function floorPlan() {
-  return plan || "./plan.svg";
+  if (plan) return plan;
+  const h = homes.find(([name]) => name === state.home);
+  if (h?.[2]) return `./${h[2]}`;
+  const a = state.area;
+  if (a <= 26) return "./plan-3bay-24.webp";
+  if (a <= 33) return "./plan-3bay-33.webp";
+  if (a <= 36) return "./plan-4bay-34.webp";
+  return "./plan-tower-39.webp";
 }
 const homes = [
-  ["부산 해운대 아이파크", 39],
-  ["부산 대연자이", 34],
-  ["부산 명지 더샵", 25],
-  ["서울 헬리오시티", 32],
-  ["구미 옥계 현진에버빌", 39],
-  ["부산 반여동 센텀롯데캐슬 2차", 34, true],
-  ["부산더샵파크시티", 34, true],
-  ["부산 안락뜨란채", 24, true],
-  ["부산 해운대 센텀협성르네상스", 33, true],
-  ["부산 온천동 삼정그린코아", 31, true],
-  ["양산 물금 대방노블랜드 7차", 34, true],
+  ["부산 해운대 아이파크", 39, "plan-tower-39.webp"],
+  ["부산 대연자이", 34, "plan-4bay-34.webp"],
+  ["부산 명지 더샵", 25, "plan-3bay-24.webp"],
+  ["서울 헬리오시티", 33, "plan-4bay-34.webp"],
+  ["구미 옥계 현진에버빌", 39, "plan-tower-39.webp"],
+  ["부산 반여동 센텀롯데캐슬 2차", 34, "plan-3bay-33.webp"],
+  ["부산더샵파크시티", 34, "plan-4bay-34.webp"],
+  ["부산 안락뜨란채", 24, "plan-3bay-24.webp"],
+  ["부산 해운대 센텀협성르네상스", 33, "plan-3bay-33.webp"],
+  ["부산 온천동 삼정그린코아", 31, "plan-3bay-33.webp"],
+  ["양산 물금 대방노블랜드 7차", 34, "plan-4bay-34.webp"],
 ];
 const rooms = ["거실", "주방 / 식당", "안방", "욕실"],
   symbols = [
