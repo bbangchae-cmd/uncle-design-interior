@@ -412,7 +412,7 @@ function amountEditorHTML(q) {
 <summary>14개 공정 금액 직접 수정 <em data-adj-count>${n ? `${n}개 공정 조정 적용 중` : "조정 없음"}</em></summary>
 <div class="admAmtGrid">${q.activeGroups
     .map(
-      (g) => `<label class="admAmtRow"><span>${g.no}. ${esc(g.label)}</span>${amountInput(g)}</label>`,
+      (g) => `<div class="admAmtRow"><span class="admAmtName">${g.no}. ${esc(g.label)}</span>${amountInput(g)}</div>`,
     )
     .join("")}</div>
 <div class="admAmtBtns">${B("amt-reset", "조정 전체 초기화", "", "")}${B("download", "상세 견적서로 확인", "file-text", "")}</div>

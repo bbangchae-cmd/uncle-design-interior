@@ -1197,10 +1197,11 @@ main.surveyMain{display:block;max-width:1140px;margin:1.3vw auto;padding:0 .4vw}
 .admAmtEdit summary em{display:inline;width:auto;height:auto;background:none;border-radius:0;margin:0;padding:0;font-style:normal;font-weight:700;font-size:.88em;line-height:1;color:#8b89a8}
 .admAmtEdit summary::after{content:"펼치기 ▾";font-size:.8em;font-weight:700;color:#8b89a8;letter-spacing:0}
 .admAmtEdit[open] summary::after{content:"접기 ▴"}
-.admAmtGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 14px;margin:.8em 0}
+.admAmtGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(152px,1fr));gap:8px 14px;margin:.8em 0}
 .admAmtRow{display:flex;flex-direction:column;gap:.22em;font-size:.8em;font-weight:700;color:#3b3b45;border-bottom:1px dashed #edeaf8;padding-bottom:.4em}
-.admAmtRow>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.admAmtIn{display:flex;align-items:center;gap:.3em;background:#fff;border:1px solid #ded9f6;border-radius:9px;padding:.08em .5em}
+.admAmtName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admAmtRow .admAmtIn{align-self:stretch}
+.admAmtIn{display:flex;align-items:center;gap:.3em;background:#fff;border:1px solid #ded9f6;border-radius:9px;padding:.08em .5em;min-height:0}
 .admAmtIn input{flex:1 1 auto;min-width:0;width:auto;border:0;background:transparent;font:inherit;font-weight:800;text-align:right;color:#22222a;padding:.16em 0;-moz-appearance:textfield}
 .admAmtIn input::-webkit-outer-spin-button,.admAmtIn input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .admAmtIn input:focus{outline:none}
