@@ -1264,7 +1264,7 @@ ${galleryHTML()}
 function presetResultHTML() {
   const p = presets.find((x) => x.key === state.preset);
   if (!p) return "";
-  return `<div class="svBanner preset">${I("sparkles")}<div class="svBannerText"><strong>${p.label} 프리셋으로 채운 조건이에요</strong><span>${p.note}</span></div><button type="button" class="svBannerBtn" data-do="sv-edit">조건 바꾸기</button></div>`;
+  return `<div class="svBanner preset">${I("sparkles")}<div class="svBannerText"><strong>${p.label} 프리셋 적용</strong><span>${p.note} · 1~4단계에서 바꿀 수 있어요</span></div><button type="button" class="svBannerBtn" data-do="sv-edit">조건 바꾸기</button></div>`;
 }
 
 /** 비교함 담기 / 비교함 열기 */

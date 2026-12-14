@@ -1450,6 +1450,7 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
   .svBannerText strong{font-size:12.5px}
   .svBannerText span{font-size:11px}
   .svBannerBtn{font-size:11px;padding:.45em .6em;min-height:34px}
+  .svBanner.preset{padding-right:8px}
   .presetCard{padding:10px;min-height:70px}
   .presetCard strong{font-size:12.5px}
   .presetCard small{font-size:10.5px}
