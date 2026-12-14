@@ -7,12 +7,17 @@ import {
   buildings,
   processes,
   extras,
+  furnitureOptions,
+  furnitureKeys,
+  regions,
   koreanAmount,
   duration,
   extraAmount,
+  furnitureAmount,
   WARRANTY,
 } from "../src/model.js";
 
+// 사이트 첫 화면 기본값: 아파트 30평 · 표준형 · 맞춤 가구 4종 포함
 const base = {
   area: 30,
   building: "아파트",
@@ -20,8 +25,10 @@ const base = {
   rooms: 3,
   baths: 2,
   scope: "full",
+  region: "busan",
   processes: [],
-  extras: [],
+  extras: [...furnitureKeys],
+  counts: { fan: 1, wardrobe: 1 },
 };
 
 const groupOf = (q, key) => q.groups.find((g) => g.key === key);
@@ -53,18 +60,18 @@ test("견적서는 실제 견적서와 같은 14개 공정으로 구성된다", 
 
 test("전체 올수리 표준형 30평은 평당 200만 원 수준이다", () => {
   const q = quote(base);
-  assert.equal(q.total, 60_083_500);
+  assert.equal(q.total, 59_783_500);
   assert.equal(q.subtotal, q.total);
   const perPyeong = q.total / base.area;
   assert.ok(perPyeong > 1_950_000 && perPyeong < 2_050_000, String(perPyeong));
-  assert.equal(q.korean, "일금 육천팔만 삼천오백 원");
+  assert.equal(q.korean, "일금 오천구백칠십팔만 삼천오백 원");
 });
 
 test("등급별 평당 단가가 실제 시공 범위에서 유지된다", () => {
-  assert.equal(quote({ ...base, grade: "실속형" }).total, 47_282_000);
-  assert.equal(quote({ ...base, grade: "고급형" }).total, 74_959_000);
+  assert.equal(quote({ ...base, grade: "실속형" }).total, 49_232_000);
+  assert.equal(quote({ ...base, grade: "고급형" }).total, 72_209_000);
   const per = (g) => quote({ ...base, grade: g }).total / base.area;
-  assert.ok(per("실속형") > 1_500_000 && per("실속형") < 1_650_000);
+  assert.ok(per("실속형") > 1_600_000 && per("실속형") < 1_650_000);
   assert.ok(per("고급형") > 2_400_000 && per("고급형") < 2_600_000);
 });
 
@@ -73,10 +80,10 @@ test("39평 표준형에 모든 추가 공정을 넣으면 실제 견적서 규�
     ...base,
     area: 39,
     rooms: 4,
-    extras: extras.map((e) => e.key),
-    counts: { fan: 3 },
+    extras: [...furnitureKeys, ...extras.map((e) => e.key)],
+    counts: { fan: 3, wardrobe: 1 },
   });
-  assert.equal(q.total, 90_586_500);
+  assert.equal(q.total, 89_086_500);
   assert.deepEqual(
     q.groups.map((g) => g.no),
     [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
@@ -224,8 +231,8 @@ test("항목별 합계와 총액이 항상 일치한다", () => {
                   baths,
                   scope,
                   processes: proc,
-                  extras: extras.map((e) => e.key),
-                  counts: { fan: 3 },
+                  extras: [...furnitureKeys, ...extras.map((e) => e.key)],
+                  counts: { fan: 3, wardrobe: 2 },
                 });
                 const sum = q.groups.reduce((s, gr) => s + gr.amount, 0);
                 assert.equal(sum, q.total);
@@ -237,8 +244,12 @@ test("항목별 합계와 총액이 항상 일치한다", () => {
                   for (const l of gr.lines) {
                     assert.ok(l.name.length > 0);
                     assert.ok(Number.isInteger(l.amount));
-                    assert.ok(l.amount > 0);
                     assert.equal(l.amount, Math.round(l.qty * l.price));
+                    if (l.info) {
+                      assert.equal(l.amount, 0);
+                      continue;
+                    }
+                    assert.ok(l.amount > 0);
                   }
                 }
               }
@@ -274,4 +285,63 @@ test("방·욕실 개수가 늘면 도어·욕실 내역이 늘어난다", () =>
   assert.ok(groupOf(big, "bath").amount > groupOf(small, "bath").amount);
   assert.equal(groupOf(small, "bath").lines[0].qty, 1);
   assert.equal(groupOf(big, "bath").lines[0].qty, 3);
+});
+
+test("시공 지역: 타지역은 공과잡비에 지방 출장·경비가 반영된다", () => {
+  assert.equal(regions.length, 2);
+  assert.deepEqual(
+    regions.map((r) => r.key),
+    ["busan", "other"],
+  );
+  const busan = quote(base);
+  const other = quote({ ...base, region: "other" });
+  assert.equal(groupOf(busan, "overhead").lines.length, 1);
+  const travel = groupOf(other, "overhead").lines.find((l) => l.name === "지방 출장·경비");
+  assert.ok(travel);
+  assert.equal(travel.amount, 2_000_000);
+  assert.equal(travel.note, "지역·현장 여건에 따라 실비 조정");
+  assert.equal(other.total - busan.total, 2_000_000);
+  assert.equal(other.meta.region, "other");
+  assert.equal(busan.meta.region, "busan");
+});
+
+test("맞춤 가구 옵션은 12. 가구공사 내역과 집계에 바로 반영된다", () => {
+  const none = quote({ ...base, extras: [] });
+  const island = quote({ ...base, extras: ["island"] });
+  assert.equal(island.total - none.total, 3_200_000);
+  assert.ok(groupOf(island, "furniture").lines.some((l) => l.name === "독립식 아일랜드"));
+  assert.ok(!groupOf(island, "furniture").lines.some((l) => l.name === "현관장"));
+
+  const all = quote({ ...base, extras: furnitureKeys, counts: { wardrobe: 2 } });
+  const rows = Object.fromEntries(all.furnitureRows.map((r) => [r.key, r.amount]));
+  assert.equal(rows.island, 3_200_000);
+  assert.equal(rows.wardrobe, 3_000_000);
+  assert.equal(rows.fridge, 1_250_000);
+  assert.equal(rows.entry, 1_950_000);
+  assert.equal(all.furnitureRows.find((r) => r.key === "wardrobe").count, 2);
+  assert.deepEqual(all.meta.furniture, furnitureKeys);
+  assert.equal(furnitureOptions.length, 4);
+  assert.equal(furnitureAmount(furnitureOptions[1], { wardrobe: 3 }), 4_500_000);
+  assert.equal(furnitureAmount(furnitureOptions[0], {}), 3_200_000);
+
+  // 부분 시공에서 가구 공정을 고르지 않으면 들어가지 않는다
+  const partial = quote({ ...base, scope: "partial", processes: ["wallpaper"], extras: furnitureKeys });
+  assert.equal(groupOf(partial, "furniture").active, false);
+  const kitchen = quote({ ...base, scope: "partial", processes: ["furniture"], extras: ["island"] });
+  assert.ok(groupOf(kitchen, "furniture").lines.some((l) => l.name === "독립식 아일랜드"));
+});
+
+test("확장·단열을 고르면 철거·가설공사에 행위허가·관리사무소 실비 안내가 붙는다", () => {
+  const q = quote({ ...base, extras: [...furnitureKeys, "insulation"] });
+  const info = groupOf(q, "demolition").lines.find((l) => l.info);
+  assert.ok(info);
+  assert.match(info.name, /행위허가/);
+  assert.match(info.spec, /엘리베이터 사용료/);
+  assert.equal(info.unit, "안내");
+  assert.equal(info.amount, 0);
+  assert.ok(!quote(base).groups[0].lines.some((l) => l.info));
+  assert.ok(q.total > quote(base).total);
+  // 안내 줄은 합계에 영향이 없다
+  const sum = groupOf(q, "demolition").lines.reduce((s, l) => s + l.amount, 0);
+  assert.equal(sum, groupOf(q, "demolition").amount);
 });
