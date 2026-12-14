@@ -74,8 +74,10 @@ export const extras = [
     label: "실링팬 (팬앤코)",
     base: 80,
     perPyeong: 0,
-    note: "거실 1대 설치",
+    note: "대당 80만 원 · 방마다 추가 설치",
     icon: "fan",
+    max: 6, // 개수(대수)를 고를 수 있는 항목: 1~6대
+    unit: "대",
   },
   {
     key: "door",
@@ -94,9 +96,18 @@ export function gradeIndex(name) {
   return i < 0 ? 1 : i;
 }
 
-export function extraAmount(extra, area) {
+export function extraAmount(extra, area, count = 1) {
   const over = Math.max(0, Math.round(Number(area) || 0) - 30);
-  return (extra.base + over * extra.perPyeong) * MAN;
+  const n = Math.min(extra.max || 1, Math.max(1, Math.round(Number(count) || 1)));
+  return (extra.base + over * extra.perPyeong) * MAN * n;
+}
+
+/** 추가 공정의 설치 개수(대수). 개수를 고를 수 없는 항목은 항상 1입니다. */
+export function extraCount(extra, counts) {
+  return Math.min(
+    extra.max || 1,
+    Math.max(1, Math.round(Number(counts?.[extra.key]) || 1)),
+  );
 }
 
 /**
@@ -109,6 +120,7 @@ export function extraAmount(extra, area) {
  * @param {string} input.scope    "full" | "partial"
  * @param {string[]} input.processes 부분 시공 공정 키
  * @param {string[]} input.extras  추가 공정 키
+ * @param {object} input.counts  추가 공정별 설치 개수 (예: { fan: 3 })
  */
 export function quote(input = {}) {
   const area = Math.min(200, Math.max(1, Math.round(Number(input.area) || 1)));
@@ -220,19 +232,23 @@ export function quote(input = {}) {
     .filter((e) => chosen.includes(e.key))
     .map((e) => {
       const over = Math.max(0, area - 30);
-      const amount = extraAmount(e, area);
-      const detail =
-        over > 0 && e.perPyeong > 0
+      const count = e.max ? extraCount(e, input.counts) : 1;
+      const amount = extraAmount(e, area, count);
+      const detail = e.max
+        ? `${count}${e.unit} × ${e.base}만 원`
+        : over > 0 && e.perPyeong > 0
           ? `기본 ${e.base}만 원 + 30평 초과 ${over}평 × ${e.perPyeong}만 원`
           : e.note;
-      return { key: e.key, label: e.label, detail, amount };
+      return { key: e.key, label: e.label, detail, amount, count, unit: e.unit || "" };
     });
 
   if (extraRows.length) {
     rows.push({
       key: "extras",
       label: "추가 공정",
-      detail: extraRows.map((r) => r.label).join(" · "),
+      detail: extraRows
+        .map((r) => (r.unit ? `${r.label} ${r.detail}` : r.label))
+        .join(" · "),
       amount: extraRows.reduce((sum, r) => sum + r.amount, 0),
     });
   }
@@ -265,6 +281,9 @@ export function quote(input = {}) {
       scope,
       processes: picked,
       extras: chosen,
+      counts: Object.fromEntries(
+        extraRows.filter((r) => r.unit).map((r) => [r.key, r.count]),
+      ),
     },
   };
 }
