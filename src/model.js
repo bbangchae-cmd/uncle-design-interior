@@ -1217,6 +1217,22 @@ export function quote(input = {}) {
     overhead.active = true;
   }
 
+  // 관리자(대표님)가 화면에서 직접 고친 공정별 금액이 있으면 그 금액으로 대체합니다.
+  // overrides = { 공정 key: 원 단위 금액 }
+  const overrides = input.overrides && typeof input.overrides === "object" ? input.overrides : {};
+  Object.entries(overrides).forEach(([key, value]) => {
+    const group = groups.find((g) => g.key === key);
+    if (!group) return;
+    const amount = Math.round(Number(value));
+    if (!Number.isFinite(amount) || amount < 0) return;
+    if (!group.active && amount === 0) return;
+    const diff = amount - group.amount;
+    if (diff === 0) return;
+    group.lines.push(line("관리자 금액 조정", "대표님 조정 반영", 1, "식", diff));
+    group.amount = amount;
+    group.active = true;
+  });
+
   const subtotal = groups.reduce((sum, g) => sum + g.amount, 0);
   const extraRows = extras
     .filter((e) => has(e.key))

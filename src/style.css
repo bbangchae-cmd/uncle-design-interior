@@ -1168,24 +1168,47 @@ main.surveyMain{display:block;max-width:1140px;margin:1.3vw auto;padding:0 .4vw}
 .svHero .badgeCard .badgeK{color:#c3c3da}
 .svHero .badgeCard strong{color:#fff}
 .svHero .badgeCard small{color:#c9c9dd}
-.svCols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;align-items:start}
+.svStack{display:flex;flex-direction:column;gap:14px;margin-bottom:14px}
 .svPanel{display:block;border:1px solid #ececf2;border-radius:16px;padding:16px 18px;background:#fcfcfe;text-align:left}
 .svPanel h3{display:flex;align-items:center;gap:.4em;font-size:1em;margin:0 0 .8em;color:#25263b;letter-spacing:-.03em}
 .svPanel h3 svg{width:1.15em;height:1.15em;color:#343373}
-.svBuckets{display:flex;flex-direction:column;gap:11px}
-.svBucketTop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.9em;font-weight:750;color:#3b3b45}
-.svBucketTop strong{font-weight:850;white-space:nowrap;color:#22222a}
-.svBarLine{height:5px;background:#ececf4;border-radius:99px;margin:5px 0 3px;overflow:hidden}
-.svBarLine i{display:block;height:100%;background:linear-gradient(90deg,#4b4890,#9b98d8);border-radius:99px}
-.svBucket small{font-size:.74em;color:#8a8a96;font-weight:500}
+.svPanel h3 small{font-weight:600;font-size:.72em;color:#8b89a8;letter-spacing:0}
+.svPanelWide{width:100%}
+/* 포함 공정 & 주요 적용 자재 (손님 화면: 금액 없이 체크 리스트) */
+.inclList{display:flex;flex-direction:column;gap:2px}
+.inclRow{display:flex;align-items:flex-start;gap:.55em;padding:.5em 0;border-bottom:1px solid #f0f0f5}
+.inclRow:last-child{border-bottom:0}
+.inclTick{display:flex;align-items:center;justify-content:center;width:1.4em;height:1.4em;border-radius:50%;background:#eceafd;color:#3a3880;flex:none;margin-top:.1em}
+.inclTick svg{width:.95em;height:.95em}
+.inclBody{flex:1;display:flex;flex-direction:column;gap:.12em;min-width:0}
+.inclBody strong{font-weight:800;color:#22222a;font-size:.9em;letter-spacing:-.02em;line-height:1.4}
+.inclBody span{color:#54545f;font-size:.82em;line-height:1.45;font-weight:500}
+.inclAmt{white-space:nowrap;font-weight:850;color:#25206a;font-size:.9em}
+/* 관리자 전용: 공정별 금액 확인·수정 */
+.admPanel{border-color:#ded9f6;background:#fbfaff}
+.admBuckets{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:8px;margin-bottom:10px}
+.admBucket{display:flex;flex-direction:column;gap:.1em;background:#fff;border:1px solid #e8e6f6;border-radius:11px;padding:.55em .7em}
+.admBucket span{font-size:.75em;color:#6c6a86;font-weight:700}
+.admBucket strong{font-size:.95em;font-weight:850;color:#22222a}
+.admAmtEdit{margin-top:10px;border-top:1px dashed #d9d6f0;padding-top:10px}
+.admAmtEdit summary{cursor:pointer;font-weight:800;font-size:.86em;color:#343373;display:flex;gap:.5em;align-items:baseline;flex-wrap:wrap}
+.admAmtEdit summary em{font-style:normal;font-weight:700;font-size:.76em;color:#8b89a8}
+.admAmtGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(232px,1fr));gap:6px 14px;margin:.7em 0}
+.admAmtRow{display:flex;justify-content:space-between;align-items:center;gap:.6em;font-size:.82em;font-weight:700;color:#3b3b45}
+.admAmtIn{display:inline-flex;align-items:center;gap:.25em;background:#fff;border:1px solid #ded9f6;border-radius:9px;padding:.12em .45em}
+.admAmtIn input{width:7.6em;border:0;background:transparent;font:inherit;font-weight:800;text-align:right;color:#22222a;padding:.18em 0;-moz-appearance:textfield}
+.admAmtIn input::-webkit-outer-spin-button,.admAmtIn input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.admAmtIn input:focus{outline:none}
+.admAmtIn input.edited{color:#b4430f}
+.admAmtIn em{font-style:normal;font-size:.85em;color:#7a7891;font-weight:700}
+.admAmtBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:.3em}
+.admAmtBar{display:flex;justify-content:space-between;align-items:center;gap:.6em;font-size:.8em;font-weight:700;color:#5a5878;background:#f7f6ff;border:1px solid #e6e3f8;border-radius:11px;padding:.4em .7em;margin:.5em 0}
+.admAmtBar em{font-style:normal}
+.admPanelModal{margin-top:14px;border:1px solid #ded9f6;border-radius:13px;padding:13px 15px}
+.admPanelTitle{display:flex;align-items:center;gap:.4em;margin:0 0 .35em;font-size:.95em;color:#25263b}
+.admPanelTitle svg{width:1.1em;height:1.1em;color:#343373}
 .svBucketTotal{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #e6e6ee;margin-top:13px;padding-top:11px;font-size:.88em;font-weight:800;color:#3b3b45}
 .svBucketTotal strong{font-size:1.16em;color:#25206a;font-weight:850}
-.svMats{display:flex;flex-direction:column}
-.svMat{display:flex;align-items:flex-start;gap:.5em;padding:.45em 0;border-bottom:1px solid #eee;font-size:.85em}
-.svMat:last-child{border-bottom:0}
-.svMat strong{min-width:3.6em;flex:none;font-weight:800;color:#22222a}
-.svMat>span:last-child{color:#4a4a56;line-height:1.42}
-.svMat .sample{width:1.7em;aspect-ratio:1;flex:none;margin-top:.1em}
 .svNote{margin-top:.6em;font-size:.76em;color:#7a7a86;line-height:1.45}
 .svNotice{margin:0 0 14px}
 .svCtas{display:grid;grid-template-columns:1fr 1fr;gap:10px}

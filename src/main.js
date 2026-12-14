@@ -272,7 +272,7 @@ const keyMaterials = [
 const faq = [
   [
     "견적서의 14개 공정은 무엇인가요?",
-    "실제 시공 견적서와 같은 1.철거·가설 2.전기·조명 3.창호 4.도어 5.목공 6.필름 7.타일 8.욕실 9.도장 10.도배 11.바닥 12.가구 13.설비 14.공과잡비 구성입니다. 웹에서는 대표 공정별 금액과 자재만 보여 드리고, 자재 규격·수량·단가까지 담은 상세 견적서는 방문 실측·상담 후 제공됩니다.",
+    "실제 시공 견적서와 같은 1.철거·가설 2.전기·조명 3.창호 4.도어 5.목공 6.필름 7.타일 8.욕실 9.도장 10.도배 11.바닥 12.가구 13.설비 14.공과잡비 구성입니다. 웹에서는 포함된 공정과 주요 자재, 예상 총액만 보여 드리고, 공정별 금액과 자재 규격·수량·단가까지 담은 상세 견적서는 방문 실측·상담 후 제공됩니다.",
   ],
   [
     "평당 금액에는 무엇이 포함되나요?",
@@ -350,6 +350,75 @@ const materialsFor = (gi, si) => {
   ];
 };
 
+// ── 손님 화면: 금액 대신 보여 줄 "포함 공정 & 주요 적용 자재" ─────────────
+const bucketMaterialKeys = {
+  base: [],
+  finish: ["벽지", "바닥"],
+  kitchen: ["주방"],
+  bath: ["욕실"],
+  wood: ["몰딩·필름"],
+  etc: ["조명"],
+};
+
+function includedList(q) {
+  const m = q.meta;
+  const mats = Object.fromEntries(materialsFor(m.gradeIndex, state.style));
+  const has = (k) => m.extras.includes(k);
+  const fan = extras.find((e) => e.key === "fan");
+  return summaryBreakdown(q)
+    .filter((b) => b.amount > 0)
+    .map((b) => {
+      const items = (bucketMaterialKeys[b.key] || []).map((k) => mats[k]).filter(Boolean);
+      if (b.key === "base") {
+        items.unshift("철거·가설 · 폐기물 처리 · 보양");
+        if (has("insulation")) items.push("아이소핑크 30T 확장 단열");
+      }
+      if (b.key === "wood") {
+        if (has("sash")) items.push("KCC 24mm 로이유리 샷시");
+        if (has("door")) items.push("초슬림 3연동 중문");
+      }
+      if (b.key === "etc") {
+        if (has("aircon")) items.push("시스템에어컨");
+        if (has("fan") && fan) items.push(`팬토닉 실링팬 ${countOf(fan)}${fan.unit}`);
+      }
+      return { key: b.key, label: b.label, note: b.note, amount: b.amount, items };
+    });
+}
+
+/** 체크 리스트 형태의 포함 공정·자재 목록. amounts=true 는 관리자 전용 금액 표시. */
+function includedHTML(q, amounts = false) {
+  return `<div class="inclList">${includedList(q)
+    .map(
+      (b) => `<div class="inclRow"><em class="inclTick">${I("check")}</em>
+<div class="inclBody"><strong>${esc(b.label)}</strong><span>${esc(b.items.join(" · ") || b.note)}</span></div>
+${amounts ? `<b class="inclAmt" data-bucket="${b.key}">${won(b.amount)}</b>` : ""}</div>`,
+    )
+    .join("")}</div>`;
+}
+
+// ── 관리자 전용: 공정별 금액 확인·직접 수정 ──────────────────────────────
+const groupAmount = (key) => quoteData().groups.find((g) => g.key === key)?.amount ?? 0;
+const baseGroupAmount = (key) =>
+  quote({ ...state, overrides: {} }).groups.find((g) => g.key === key)?.amount ?? 0;
+const overrideCount = () => Object.keys(state.overrides || {}).length;
+
+function amountInput(g) {
+  return `<label class="admAmtIn"><input type="number" min="0" step="10000" inputmode="numeric" data-amt="${g.key}" value="${Math.round(g.amount)}" aria-label="${esc(g.label)} 금액(원)"><em>원</em></label>`;
+}
+
+function amountEditorHTML(q) {
+  const n = overrideCount();
+  return `<details class="admAmtEdit"${n ? " open" : ""}>
+<summary>14개 공정 금액 직접 수정 <em data-adj-count>${n ? `${n}개 공정 조정 적용 중` : "조정 없음"}</em></summary>
+<div class="admAmtGrid">${q.activeGroups
+    .map(
+      (g) => `<label class="admAmtRow"><span>${g.no}. ${esc(g.label)}</span>${amountInput(g)}</label>`,
+    )
+    .join("")}</div>
+<div class="admAmtBtns">${B("amt-reset", "조정 전체 초기화", "", "wide")}${B("download", "상세 견적서로 확인", "file-text", "wide")}</div>
+</details>`;
+}
+
 let state = {
   building: "아파트",
   area: 30,
@@ -362,7 +431,26 @@ let state = {
   style: 0,
   extras: ["island", "wardrobe", "fridge", "entry"],
   counts: { fan: 1, wardrobe: 1 },
+  // 관리자(대표님)가 화면에서 직접 고친 공정별 금액: { 공정 key: 원 단위 금액 }
+  overrides: {},
 };
+const OVERRIDE_KEY = "uncle-quote-amount-overrides";
+function readOverrides() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OVERRIDE_KEY) || "{}");
+    return saved && typeof saved === "object" ? saved : {};
+  } catch {
+    return {};
+  }
+}
+function writeOverrides() {
+  try {
+    localStorage.setItem(OVERRIDE_KEY, JSON.stringify(state.overrides || {}));
+  } catch {
+    /* 저장 공간이 없으면 화면에만 반영합니다. */
+  }
+}
+state.overrides = readOverrides();
 let room = 0;
 // 화면 모드: "survey" = 간편 설문 위저드(첫 진입 기본), "detail" = 기존 상세 견적 계산기
 let mode = "survey";
@@ -582,31 +670,40 @@ function badgeHTML(q) {
 
 const adminOn = () => !!adminPass;
 
+/** 설문 결과 화면: 관리자에게만 보이는 6개 분류 합계 */
+function adminBreakdownHTML(q) {
+  return `<div class="svPanel svPanelWide admPanel">
+<h3>${I("wallet")}공정별 금액 <small>대표님 로그인 상태에서만 보입니다</small></h3>
+<div class="admBuckets">${summaryBreakdown(q)
+    .filter((b) => b.amount > 0)
+    .map(
+      (b) => `<div class="admBucket"><span>${esc(b.label)}</span><strong data-bucket="${b.key}">${won(b.amount)}</strong></div>`,
+    )
+    .join("")}</div>
+<div class="svBucketTotal"><span>합계금액 (VAT별도)</span><strong data-total>${won(q.total)}</strong></div>
+${amountEditorHTML(q)}
+</div>`;
+}
+
 function estimateInner(q) {
   const m = q.meta;
-  // 손님에게는 14개 공정을 6개 대표 분류로 묶어서만 보여 주고,
-  // 관리자 로그인 상태에서만 14개 공정과 품목 미리보기를 보여 줍니다.
+  // 손님에게는 공정별 금액 없이 포함 공정·자재만, 관리자에게는 14개 공정 금액과 금액 수정 입력을 보여 줍니다.
   const rows = adminOn()
     ? q.activeGroups
         .map(
-          (g) => `<div class="item"><div class="itemMain"><span><b class="noB">${g.no}</b>${g.label}</span><strong>${won(g.amount)}</strong></div>
+          (g) => `<div class="item"><div class="itemMain"><span><b class="noB">${g.no}</b>${g.label}</span>${amountInput(g)}</div>
 <small>${g.lines.length}개 품목 · ${g.lines
             .slice(0, 2)
             .map((l) => l.name)
             .join(" · ")}${g.lines.length > 2 ? " 외" : ""}</small></div>`,
         )
         .join("")
-    : summaryBreakdown(q)
-        .filter((b) => b.amount > 0)
-        .map(
-          (b) => `<div class="item"><div class="itemMain"><span>${b.label}</span><strong>${won(b.amount)}</strong></div>
-<small>${b.note}</small></div>`,
-        )
-        .join("");
+    : includedHTML(q);
   return `<section class="estCard"><h2>예상 견적</h2>
 <p class="estMeta">${metaLine(m)}</p>
 <div class="estRows">${rows}</div>
-<div class="total" aria-live="polite"><span>합계금액 (VAT별도)</span><strong>${won(q.total)}</strong></div>
+${adminOn() ? `<div class="admAmtBar"><em data-adj-count>${overrideCount() ? `${overrideCount()}개 공정 조정 적용 중` : "조정 없음"}</em>${B("amt-reset", "조정 초기화", "")}</div>` : ""}
+<div class="total" aria-live="polite"><span>합계금액 (VAT별도)</span><strong data-total>${won(q.total)}</strong></div>
 ${badgeHTML(q)}
 ${notice}
 ${sheetNotes(q).map((n) => `<p class="notice sub">${n}</p>`).join("")}
@@ -622,7 +719,7 @@ ${sheetNotes(q).map((n) => `<p class="notice sub">${n}</p>`).join("")}
   )}</footer>
 <p class="adminOnlyNote${adminOn() ? " on" : ""}">${
     adminOn()
-      ? "관리자 로그인 상태입니다. 14개 공정 상세 견적서(집계표·세부 내역서)를 PDF/PNG로 열 수 있습니다."
+      ? "관리자 로그인 상태입니다. 공정별 금액을 직접 고칠 수 있고, 14개 공정 상세 견적서(집계표·세부 내역서)를 PDF/PNG로 열 수 있습니다."
       : `※ 상세 공정별 세부 내역서(PDF)는 방문 실측·상담 후 제공됩니다.`
   }</p></section>
 <section class="matCard"><h3>적용 자재 사양 <small>${m.grade} · ${styles[state.style]}</small></h3>
@@ -647,7 +744,7 @@ function footerHTML() {
 }
 
 function barHTML(q) {
-  return `<button type="button" class="barTotal" data-do="scroll-estimate"><small>합계금액 (VAT별도)</small><strong>${won(q.total)}</strong></button>${B("consult", "방문실측 · 무료 상담", "", "dark")}`;
+  return `<button type="button" class="barTotal" data-do="scroll-estimate"><small>합계금액 (VAT별도)</small><strong data-total>${won(q.total)}</strong></button>${B("consult", "방문실측 · 무료 상담", "", "dark")}`;
 }
 
 // ── 간편 설문 모드 (4단계 위저드 → 결과) ─────────────────────────────
@@ -791,8 +888,6 @@ function svChipsHTML(m) {
 function svResultHTML() {
   const q = quoteData();
   const m = q.meta;
-  const buckets = summaryBreakdown(q);
-  const top = Math.max(...buckets.map((b) => b.amount), 1);
   const picked = [
     ...q.extraRows.map((e) => `${e.label}${e.unit ? ` ${e.count}${e.unit}` : ""}`),
     ...q.furnitureRows.map((f) => `${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}`),
@@ -803,27 +898,14 @@ function svResultHTML() {
 ${svChipsHTML(m)}
 ${picked.length ? `<p class="svExtras">추가 선택 · ${picked.map(esc).join(" / ")}</p>` : ""}
 <div class="svHero">
-<div class="svHeroMain"><span class="svKicker">대표 인테리어 예상 총액</span><strong>${won(q.total)}</strong><small>VAT 별도 · ${q.korean}</small></div>
+<div class="svHeroMain"><span class="svKicker">대표 인테리어 예상 총액</span><strong data-total>${won(q.total)}</strong><small>VAT 별도 · <span data-korean>${q.korean}</span></small></div>
 ${badgeHTML(q)}
 </div>
-<div class="svCols">
-<div class="svPanel"><h3>${I("wallet")}대표 공정별 요약 비용</h3>
-<div class="svBuckets">${buckets
-    .filter((b) => b.amount > 0)
-    .map(
-      (b) => `<div class="svBucket"><div class="svBucketTop"><span>${b.label}</span><strong>${won(b.amount)}</strong></div>
-<div class="svBarLine"><i style="width:${Math.max(3, Math.round((b.amount / top) * 100))}%"></i></div><small>${b.note}</small></div>`,
-    )
-    .join("")}</div>
-<div class="svBucketTotal"><span>합계금액 (VAT별도)</span><strong>${won(q.total)}</strong></div></div>
-<div class="svPanel"><h3>${I("paint-roller")}주요 사용 자재</h3>
-<div class="svMats">${materialsFor(m.gradeIndex, state.style)
-    .map(
-      ([key, value], i) =>
-        `<div class="svMat"><span class="sample s${i}"></span><strong>${key}</strong><span>${value}</span></div>`,
-    )
-    .join("")}</div>
-<p class="svNote">표시된 자재는 ${m.grade} 기준 예시이며, 상담에서 색상·모델을 확정합니다.</p></div>
+${adminOn() ? adminBreakdownHTML(q) : ""}
+<div class="svStack">
+<div class="svPanel svPanelWide"><h3>${I("list-checks")}포함 공정 &amp; 주요 적용 자재</h3>
+${includedHTML(q)}
+<p class="svNote">${esc(m.grade)} · ${esc(styles[state.style])} 기준 예시이며, 자재 색상·모델은 상담에서 확정합니다.</p></div>
 </div>
 <p class="notice svNotice">※ 상세 공정별 세부 견적서는 현장 방문 실측 및 전문 상담 후 제공됩니다.</p>
 <div class="svCtas">${B("consult", "원클릭 방문실측 상담 신청", "headset", "dark action")}${B("mode-detail", "상세 견적 모드로 미세 조정", "sliders-horizontal", "action")}</div>
@@ -928,6 +1010,7 @@ function show(title, body, large = false, extraClass = "") {
 
 function summaryText(q) {
   const m = q.meta;
+  const list = includedList(q);
   const lines = [
     `[엉클디자인 by 집고치는삼촌 견적서]`,
     `현장: ${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)}`,
@@ -938,19 +1021,32 @@ function summaryText(q) {
     `합계금액(VAT별도): ${q.korean} / ₩${num(q.total)}`,
     `예상 공사 기간: ${q.duration.label} · ${q.warranty.label}`,
     ``,
-    `[대표 공정별 요약]`,
-    ...summaryBreakdown(q)
-      .filter((b) => b.amount > 0)
-      .map((b) => `${b.label}: ${won(b.amount)}`),
+    `[포함 공정 & 주요 자재]`,
+    ...list.map((b) => `- ${b.label}: ${b.items.join(" · ") || b.note}`),
   ];
   if (q.extraRows.length) {
     lines.push("", "[추가 공정]");
-    q.extraRows.forEach((e) => lines.push(`- ${e.label}: ${won(e.amount)}`));
+    q.extraRows.forEach((e) =>
+      lines.push(
+        `- ${e.label}${e.unit ? ` ${e.count}${e.unit}` : ""}${adminOn() ? `: ${won(e.amount)}` : ""}`,
+      ),
+    );
   }
   if (q.furnitureRows.length) {
     lines.push("", "[맞춤 가구]");
     q.furnitureRows.forEach((f) =>
-      lines.push(`- ${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}: ${won(f.amount)}`),
+      lines.push(
+        `- ${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}${adminOn() ? `: ${won(f.amount)}` : ""}`,
+      ),
+    );
+  }
+  if (adminOn()) {
+    lines.push(
+      "",
+      "[대표 공정별 금액 · 관리자]",
+      ...summaryBreakdown(q)
+        .filter((b) => b.amount > 0)
+        .map((b) => `- ${b.label}: ${won(b.amount)}`),
     );
   }
   sheetNotes(q).forEach((n) => lines.push(n));
@@ -1495,7 +1591,11 @@ ${B("admin-sheet", "현재 조건 상세 견적서 (14개 공정 PDF/PNG) 열기
 </fieldset>
 <div class="admBtns"><button class="dark action" type="submit">저장</button><button type="button" data-do="admin-pw">비밀번호 변경</button><button type="button" data-do="admin-logout">로그아웃</button></div>
 <p class="adminMsg" id="adminMsg">${esc(message)}</p>
-</form></div>`,
+</form>
+<div class="admPanel admPanelModal"><h4 class="admPanelTitle">${I("wallet")}현재 조건 공정별 금액 수정</h4>
+<p class="adminSub">금액을 고치면 총액과 상세 견적서에 바로 반영되고 이 브라우저에 저장됩니다. (조정 <b data-adj-count>${overrideCount() ? `${overrideCount()}개 공정 적용 중` : "없음"}</b>)</p>
+${amountEditorHTML(quoteData())}
+</div></div>`,
   );
   $("#adminCfg").onsubmit = async (e) => {
     e.preventDefault();
@@ -1564,6 +1664,57 @@ function adminPassword() {
     }
   };
 }
+
+// ── 관리자: 공정별 금액 직접 수정 (즉시 총액 반영 + 이 브라우저에 저장) ──────
+function setAmountOverride(key, raw) {
+  if (raw === "" || raw === null || raw === undefined) return;
+  const amount = Math.max(0, Math.round(Number(raw) || 0));
+  const overrides = { ...(state.overrides || {}) };
+  if (amount === baseGroupAmount(key)) delete overrides[key];
+  else overrides[key] = amount;
+  state.overrides = overrides;
+  writeOverrides();
+}
+
+function refreshTotals() {
+  const q = quoteData();
+  const buckets = summaryBreakdown(q);
+  document.querySelectorAll("[data-total]").forEach((el) => (el.textContent = won(q.total)));
+  document.querySelectorAll("[data-korean]").forEach((el) => (el.textContent = q.korean));
+  document.querySelectorAll("[data-bucket]").forEach((el) => {
+    const b = buckets.find((x) => x.key === el.dataset.bucket);
+    if (b) el.textContent = won(b.amount);
+  });
+  const n = overrideCount();
+  document.querySelectorAll("[data-adj-count]").forEach((el) => {
+    el.textContent = n ? `${n}개 공정 조정 적용 중` : "조정 없음";
+  });
+  document.querySelectorAll("[data-amt]").forEach((el) => {
+    if (document.activeElement !== el) el.value = Math.round(groupAmount(el.dataset.amt));
+    el.classList.toggle(
+      "edited",
+      Math.round(Number(el.value) || 0) !== baseGroupAmount(el.dataset.amt),
+    );
+  });
+}
+
+const amountField = (target) =>
+  target instanceof Element ? target.closest("[data-amt]") : null;
+
+document.addEventListener("input", (e) => {
+  const el = amountField(e.target);
+  if (!el) return;
+  setAmountOverride(el.dataset.amt, el.value);
+  refreshTotals();
+});
+
+document.addEventListener("change", (e) => {
+  const el = amountField(e.target);
+  if (!el) return;
+  setAmountOverride(el.dataset.amt, el.value);
+  el.value = Math.round(groupAmount(el.dataset.amt));
+  refreshTotals();
+});
 
 document.onclick = (e) => {
   const el = e.target.closest("[data-do]");
@@ -1745,6 +1896,10 @@ document.onclick = (e) => {
       return saveQuotePng();
     case "copy-quote":
       return copyQuoteText();
+    case "amt-reset":
+      state.overrides = {};
+      writeOverrides();
+      return render();
     case "admin":
       return adminPass ? adminPanel() : adminLogin();
     case "admin-pw":
