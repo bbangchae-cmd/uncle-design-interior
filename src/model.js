@@ -219,6 +219,124 @@ export const extras = [
   },
 ];
 
+/**
+ * 오늘의집 인테리어 자재 랭킹(o2o.ohou.se/remodeling/goods/ranks)에서 많이 팔리는 인기 자재.
+ * price 단위는 '만 원'이며 unit 이 평이면 평당, 개소면 욕실·수전 1세트, 식이면 전체 1식 기준입니다.
+ * base: true 가 등급 기본(표준형) 자재입니다.
+ */
+export const materialGroups = [
+  {
+    key: "wallpaper",
+    label: "벽지",
+    stageKey: "wallpaper",
+    unit: "평",
+    basis: "area",
+    options: [
+      { name: "신한벽지 스케치", price: 3.7 },
+      { name: "개나리벽지 로하스", price: 4.2 },
+      { name: "LX지인 베스띠", price: 4.4 },
+      { name: "LX지인 디아망 회벽화이트", price: 7.0, base: true },
+    ],
+  },
+  {
+    key: "floor",
+    label: "바닥",
+    stageKey: "flooring",
+    unit: "평",
+    basis: "area",
+    options: [
+      { name: "LX 지아자연애 장판", price: 5.3 },
+      { name: "한솔 SB스톤", price: 7.5 },
+      { name: "동화자연마루 나투스진 그란데", price: 11.4, base: true },
+      { name: "LX 엑스컴포트", price: 12.1 },
+      { name: "구정마루 강마루 텍스처", price: 13.5 },
+      { name: "구정마루 프레스티지", price: 17.1 },
+    ],
+  },
+  {
+    key: "tile",
+    label: "타일(600각)",
+    stageKey: "tile",
+    unit: "평",
+    basis: "bathArea",
+    options: [
+      { name: "LX 스타일 화이트", price: 6.6 },
+      { name: "승원바스 600×600", price: 8.6 },
+      { name: "윤현상재 이모션 화이트·라이트그레이", price: 10.3, base: true },
+      { name: "토도 테라조", price: 11.3 },
+      { name: "윤현상재 SS45901", price: 13.5 },
+    ],
+  },
+  {
+    key: "faucet",
+    label: "수전",
+    stageKey: "bath",
+    unit: "개소",
+    basis: "baths",
+    options: [
+      { name: "고치고 무광 스텐", price: 3.8 },
+      { name: "아메리칸스탠다드 큐브P", price: 6.6, base: true },
+      { name: "필로토 하프단", price: 15.6 },
+      { name: "필로토 슈티에싱크", price: 22.4 },
+    ],
+  },
+  {
+    key: "switch",
+    label: "스위치·콘센트",
+    stageKey: "electric",
+    unit: "식",
+    basis: "fixed",
+    options: [
+      { name: "제일전기 디아트", price: 0, base: true },
+      { name: "르그랑 아펠라", price: 15 },
+      { name: "르그랑 엑셀", price: 45 },
+      { name: "유럽형 LS990", price: 85 },
+    ],
+  },
+];
+
+/** 욕실 1개(벽+바닥) 타일 시공 면적으로 보는 기준 평수 */
+export const BATH_PYEONG = 2.5;
+
+/** 자재 선택 상태(없으면 기본)를 실제 이름·단가·수량·차액으로 풀어 줍니다. */
+export function materialsMeta(input = {}) {
+  const area = Math.min(200, Math.max(1, Math.round(Number(input.area) || 1)));
+  const baths = Math.min(3, Math.max(1, Math.round(Number(input.baths) || 1)));
+  const sel = input.materials && typeof input.materials === "object" ? input.materials : {};
+  return materialGroups.map((g) => {
+    const baseIndex = g.options.findIndex((o) => o.base);
+    let index = Number.isInteger(sel[g.key]) ? sel[g.key] : baseIndex;
+    if (!(index >= 0 && index < g.options.length)) index = baseIndex;
+    const base = g.options[baseIndex];
+    const option = g.options[index];
+    const count =
+      g.basis === "area"
+        ? area
+        : g.basis === "bathArea"
+          ? Math.round(baths * BATH_PYEONG * 10) / 10
+          : g.basis === "baths"
+            ? baths
+            : 1;
+    const delta = Math.round((option.price - base.price) * MAN * count);
+    return {
+      key: g.key,
+      label: g.label,
+      stageKey: g.stageKey,
+      unit: g.unit,
+      basis: g.basis,
+      count,
+      index,
+      baseIndex,
+      changed: index !== baseIndex,
+      name: option.name,
+      price: option.price,
+      base: base.name,
+      basePrice: base.price,
+      delta,
+    };
+  });
+}
+
 export const formatM2 = (area) => Math.round(Number(area || 0) * 3.3058);
 
 export function gradeIndex(name) {
@@ -1198,6 +1316,30 @@ export function quote(input = {}) {
     };
   });
 
+  // 고객이 고른 인기 자재(오늘의집 랭킹)와 기본 자재의 차액을 해당 공정에 넣습니다.
+  // 평수·욕실 개소에 비례해 가감되므로 총액에도 그대로 반영됩니다.
+  const materialRows = materialsMeta(input);
+  let appliedDelta = 0;
+  materialRows.forEach((row) => {
+    const group = groups.find((g) => g.key === row.stageKey);
+    // 해당 공정을 시공할 때만 자재 차액이 견적에 들어갑니다.
+    row.applied = !!group && group.active;
+    if (!row.changed || !row.applied || row.delta === 0) return;
+    const up = row.delta > 0;
+    const ln = line(
+      `자재 선택 — ${row.label}`,
+      `${row.name} (오늘의집 ${row.price}만/${row.unit} · 기본 ${row.base} ${row.basePrice}만)`,
+      row.count,
+      row.unit,
+      row.delta / row.count,
+      `${up ? "업그레이드" : "다운그레이드"} ${up ? "+" : "-"}${Math.abs(Math.round(row.delta / MAN)).toLocaleString("ko-KR")}만`,
+    );
+    ln.amount = row.delta;
+    group.lines.push(ln);
+    group.amount += row.delta;
+    appliedDelta += row.delta;
+  });
+
   const processAmount = groups
     .filter((g) => g.key !== "overhead")
     .reduce((sum, g) => sum + g.amount, 0);
@@ -1294,11 +1436,25 @@ export function quote(input = {}) {
       [...extraRows, ...furnitureRows].filter((r) => r.unit).map((r) => [r.key, r.count]),
     ),
     style: meta.style,
+    materials: materialRows.map(({ key, label, name, base, delta, count, unit, changed, applied }) => ({
+      key,
+      label,
+      name,
+      base,
+      delta,
+      count,
+      unit,
+      changed,
+      applied,
+    })),
+    materialsDelta: appliedDelta,
   };
   const period = duration(summary);
 
   return {
     groups,
+    materials: materialRows,
+    materialsDelta: appliedDelta,
     activeGroups: groups.filter((g) => g.active),
     summaryRows: groups.filter((g) => g.active).map((g) => ({ no: g.no, label: g.label, amount: g.amount })),
     extraRows,

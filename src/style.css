@@ -864,6 +864,36 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .matVal{flex:1;color:#4a4a56;line-height:1.42}
 .matCard .sample{width:1.9em;aspect-ratio:1;flex:none;margin-top:.1em}
 .matNote{margin-top:.55em;font-size:.78em;color:#6a6a76}
+/* ═══════════ 다른 자재 골라보기 (오늘의집 인기 자재) ═══════════ */
+.matPick{margin-top:.75em;background:#fbfaf5;border:1px solid #eae6d6;border-radius:14px;padding:.85em .95em}
+.matPick h4{margin:0 0 .55em;font-size:.92em;display:flex;align-items:baseline;gap:.4em;color:#25263b}
+.matPick h4 small{font-size:.72em;font-weight:650;color:#8a7f52;background:#f3ecd2;border-radius:999px;padding:.18em .55em}
+.mpRow{padding:.5em 0;border-top:1px solid #efeadb}
+.mpRow:first-of-type{border-top:0}
+.mpHead{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4em;margin-bottom:.32em}
+.mpHead strong{font-size:.82em;font-weight:800;color:#25263b}
+.mpHead span{font-size:.72em;color:#7a7768}
+.mpOpts{display:flex;flex-wrap:wrap;gap:.3em}
+.mpOpt{display:flex;flex-direction:column;align-items:flex-start;gap:.05em;background:#fff;border:1px solid #e3dfd0;border-radius:9px;padding:.32em .55em;font-size:.75em;font-weight:700;color:#3b3b45;cursor:pointer;line-height:1.35;text-align:left;transition:.14s}
+.mpOpt em{font-style:normal;font-size:.9em;font-weight:700;color:#7d7a6c}
+.mpOpt:hover{border-color:#b9ae86;box-shadow:0 2px 8px #1111}
+.mpOpt.on{background:#25263b;border-color:#25263b;color:#fff}
+.mpOpt.on em{color:#ffd98a}
+.mpOpt.base::after{content:"기본";font-size:.82em;color:#8a7f52}
+.mpOpt.on.base::after{color:#cfe6b8}
+.mpSum{display:flex;align-items:center;justify-content:space-between;gap:.5em;margin-top:.55em;padding-top:.5em;border-top:1px dashed #ddd6c0;font-size:.82em;font-weight:750;color:#3b3b45}
+.mpSum strong{font-size:.95em;color:#25206a}
+.mpNote{margin:.45em 0 0;font-size:.74em;color:#6a6a76;line-height:1.45}
+@media(max-width:740px){.mpOpts{gap:6px}.mpOpt{font-size:11.5px;padding:6px 8px}.matPick{padding:12px}}
+.qs-mat{margin:0 0 12px;font-size:11.5px}
+.qs-mat h3{margin:0 0 5px;font-size:12.5px;font-weight:800;color:#1d2540}
+.qs-mat-table{width:100%;border-collapse:collapse;table-layout:fixed}
+.qs-mat-table th,.qs-mat-table td{border:1px solid #9a9aa8;padding:4px 6px;text-align:left;word-break:keep-all}
+.qs-mat-table th{background:#dcdce4;font-weight:700;text-align:center}
+.qs-mat-table th:first-child,.qs-mat-table td:first-child{width:14%}
+.qs-mat-table th:last-child,.qs-mat-table td:last-child{width:18%;text-align:right}
+.qs-mat-table tr.on td{background:#fbfaf0;font-weight:750}
+.qs-mat-note{margin:4px 0 0;font-size:10.5px;color:#6a6a76}
 .quote-sheet h4{border:0;border-bottom:1px solid #e6e6ee;border-radius:0;box-shadow:none;padding:0 0 6px;margin:16px 0 4px;background:none}
 .qs-row>span small{display:block;font-weight:500;color:#6a6a76;margin-top:2px;font-size:.92em}
 .qs-row.sub{background:#faf9ff;font-weight:750;padding-inline:6px;border-radius:6px}

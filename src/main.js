@@ -45,6 +45,8 @@ import {
   setConfig,
   formatM2,
   summaryBreakdown,
+  materialGroups,
+  materialsMeta,
 } from "./model";
 
 const icons = {
@@ -203,83 +205,84 @@ const cases = [
   },
 ];
 
-// 시공 완료 현장 갤러리 (시공 사례 사진 + 적용 자재 스펙)
+// 시공 완료 현장 갤러리 (대표님 네이버 블로그 실제 시공 완료 사진 + 그 현장 실제 자재)
+// 사진: m.blog.naver.com/ffffixus 각 포스팅 본문의 시공 완료 사진을 내려받아 public/ 에 저장
 const showcases = [
   {
     id: "kitchen",
-    name: "반여동 센텀롯데캐슬 2차",
-    room: "주방 · 식당",
-    areaLabel: "30평대 · 전체 올수리",
-    photo: "./s1-kitchen.webp",
-    headline: "예림 포그그레이 주방가구 · 오로라블랑 상판",
-    points: [
-      "예림 포그그레이 주방가구 + 오로라블랑 인조대리석 상판",
-      "600×600 포쉐린 벽타일 · T5 간접조명",
-      "아일랜드 식탁으로 동선 확장",
-    ],
-    materials: [
-      ["가구", "예림 포그그레이 (상·하부)"],
-      ["상판", "오로라블랑 인조대리석"],
-      ["벽타일", "600×600 포쉐린"],
-      ["조명", "2인치 다운라이트 · T5 간접조명"],
-      ["바닥", "구정마루 마블러스젠 600×600"],
-    ],
-    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224353211963",
-  },
-  {
-    id: "bath",
     name: "하단 SK뷰",
-    room: "욕실",
-    areaLabel: "30평대 · 욕실 2개",
-    photo: "./s1-bath.webp",
-    headline: "아덱스 도막방수 · 600×600 포쉐린 타일",
+    room: "주방",
+    areaLabel: "30평대 · 전체 리모델링",
+    photo: "./real-case-1.webp",
+    headline: "예림 밀크화이트 상부장 · 동화보드 아카시아 하부장",
     points: [
-      "아메리칸스탠다드 양변기·세면대 교체",
-      "아덱스 도막방수 + 600×600 타일",
-      "휴젠트 2.5 환풍기 · 유광천장 마감",
+      "예림 밀크화이트 상부장 + 동화보드 아카시아 우드톤 하부장 투톤 구성",
+      "밝고 단단한 인조대리석 상판 · 가스 쿡탑·수전 라인 재배치 후 누수 테스트",
+      "2인치 매립등 풀설치 · KCC 24mm 로이유리 샷시로 창가 마감",
     ],
     materials: [
-      ["도기", "아메리칸스탠다드 c4100 / ccasf"],
-      ["수전", "BSL-3001 NI · BSL-5005 NI"],
-      ["방수", "아덱스 도막방수"],
-      ["타일", "600×600 포쉐린"],
-      ["환기", "휴젠트 2.5"],
+      ["상부장", "예림 밀크화이트"],
+      ["하부장", "동화보드 아카시아 우드톤"],
+      ["상판", "인조대리석 (밝은 톤)"],
+      ["조명", "2인치 매립등"],
+      ["샷시", "KCC 24mm 로이유리"],
     ],
     url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224093025017",
   },
   {
-    id: "bedroom",
+    id: "bath",
     name: "물금 양산 대방노블랜드 7차",
-    room: "안방",
-    areaLabel: "20평대 · 도배·바닥",
-    photo: "./s1-bedroom.webp",
-    headline: "LX 디아망 실크 벽지 · 구정마루 마블러스젠",
+    room: "욕실",
+    areaLabel: "거실 욕실 · 600×600 졸리컷",
+    photo: "./real-case-2.webp",
+    headline: "600×600 포쉐린 졸리컷 · 무광 SMC 천장",
     points: [
-      "LX 디아망 실크 벽지 (회벽화이트)",
-      "구정마루 마블러스젠 600×600",
-      "영림 PS170 몰딩·걸레받이 마감",
+      "거실 욕실 600×600 대형 타일 + 졸리컷 모서리 마감",
+      "샤워 공간 조적 파티션 · 무광 SMC 천장 · 휴젠트(환기+난방)",
+      "안방 욕실은 300×600 타일로 차분하게 구성",
     ],
     materials: [
-      ["벽지", "LX 디아망 실크"],
-      ["바닥", "구정마루 마블러스젠 600×600"],
-      ["몰딩", "영림 ps170 25*12"],
-      ["걸레받이", "영림 ps170 30*9"],
-      ["도어", "예림 ps170 무광 ABS도어"],
+      ["타일", "600×600 포쉐린 (졸리컷)"],
+      ["샤워부스", "조적 파티션"],
+      ["천장", "무광 SMC"],
+      ["환기", "휴젠트 (환기+난방)"],
+      ["안방 욕실", "300×600 타일"],
     ],
     url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224210789049",
   },
+  {
+    id: "living",
+    name: "반여동 센텀롯데캐슬 2차",
+    room: "거실",
+    areaLabel: "30평대 · 확장·단열",
+    photo: "./real-case-3.webp",
+    headline: "영림 발렌블랑 필름 · 사하라 라이트 마루",
+    points: [
+      "벽체 전체 영림 발렌블랑 필름 + 무몰딩·무걸레받이 마감",
+      "사하라 라이트 마루로 화이트톤과 자연스럽게 연결",
+      "거실·작은방 확장부 아이소핑크 30T 단열 · 화이트골드+패브릭 유리 중문",
+    ],
+    materials: [
+      ["벽 마감", "영림 발렌블랑 필름"],
+      ["바닥", "사하라 라이트 마루"],
+      ["몰딩", "무몰딩 · 무걸레받이"],
+      ["중문", "화이트골드 프레임 + 패브릭 유리"],
+      ["단열", "아이소핑크 30T (확장부)"],
+    ],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224353211963",
+  },
 ];
 
-// 갤러리 하단 대표 적용 자재 요약
+// 갤러리 하단 대표 적용 자재 요약 (위 3개 현장에서 실제 사용한 자재)
 const keyMaterials = [
-  ["벽지", "LX 디아망 실크"],
-  ["주방가구", "예림 포그그레이"],
-  ["상판", "오로라블랑"],
-  ["바닥", "구정마루 마블러스젠"],
+  ["벽지", "LX하우시스 라이트그레이"],
+  ["주방 상부장", "예림 밀크화이트"],
+  ["주방 하부장", "동화보드 아카시아"],
+  ["바닥", "사하라 라이트 마루"],
   ["타일", "600×600 포쉐린"],
-  ["도기", "아메리칸스탠다드"],
-  ["방수", "아덱스 도막방수"],
-  ["몰딩", "영림 PS170"],
+  ["천장", "무광 SMC"],
+  ["환기", "휴젠트"],
+  ["샷시", "KCC 24mm 로이유리"],
 ];
 
 const faq = [
@@ -311,23 +314,12 @@ const faq = [
 
 const materialsFor = (gi, si) => {
   const tone = styleTone[si];
+  const rows = materialRows();
+  const pick = (key) => rows.find((r) => r.key === key)?.name || "";
+  const sw = pick("switch");
   return [
-    [
-      "벽지",
-      gi === 0
-        ? `LX 디아망 ${tone.wall}`
-        : gi === 1
-          ? `LX 디아망 실크 ${tone.wall}`
-          : `예림 실크 벽지 + ${tone.wall} 회벽 마감`,
-    ],
-    [
-      "바닥",
-      gi === 0
-        ? `구정마루 강화마루 8T (${tone.floor})`
-        : gi === 1
-          ? "구정마루 마블러스젠 600×600"
-          : "구정마루 원목마루 (천연)",
-    ],
+    ["벽지", pick("wallpaper") || `LX 디아망 ${tone.wall}`],
+    ["바닥", pick("floor")],
     [
       "주방",
       gi === 0
@@ -336,21 +328,14 @@ const materialsFor = (gi, si) => {
           ? "예림 포그그레이 + 오로라블랑 상판"
           : "예림 포그그레이 유광 + 세라믹 상판",
     ],
-    [
-      "욕실",
-      gi === 0
-        ? "아메리칸스탠다드 기본형 · 600각 타일"
-        : gi === 1
-          ? "아메리칸스탠다드 c4100·ccasf · 600각"
-          : "아메리칸스탠다드 프리미엄 · 600각 포쉐린",
-    ],
+    ["욕실", `${pick("faucet")} · ${pick("tile")}`],
     [
       "조명",
       gi === 0
-        ? "2인치 다운라이트 (삼성 LED)"
+        ? `2인치 다운라이트 (삼성 LED) · ${sw}`
         : gi === 1
-          ? "2인치 다운라이트 + T5 간접조명"
-          : "다운라이트 + T5 + 디밍 · 르그랑 스위치",
+          ? `2인치 다운라이트 + T5 간접조명 · ${sw}`
+          : `다운라이트 + T5 + 디밍 · ${sw}`,
     ],
     [
       "몰딩·필름",
@@ -362,6 +347,46 @@ const materialsFor = (gi, si) => {
     ],
   ];
 };
+
+/** 고객이 고른 인기 자재(오늘의집 랭킹) 현재 선택 상태와 차액 */
+const materialRows = () =>
+  materialsMeta({ area: state.area, baths: state.baths, materials: state.materials });
+const matDeltaText = (delta) =>
+  delta === 0
+    ? "기본 포함"
+    : `${delta > 0 ? "+" : "-"}${Math.abs(Math.round(delta / 10000)).toLocaleString("ko-KR")}만`;
+
+/** 다른 자재 골라보기: 오늘의집 인기 자재로 바꾸면 사양·견적이 즉시 바뀝니다. */
+function materialPickerHTML() {
+  return `<div class="matPick" id="matPick"><h4>다른 자재 골라보기 <small>오늘의집 인기 자재</small></h4>
+${materialRows()
+    .map((row) => {
+      const g = materialGroups.find((x) => x.key === row.key);
+      return `<div class="mpRow"><div class="mpHead"><strong>${row.label}</strong><span>${row.changed ? esc(row.name) : "기본 자재 사용"} · ${row.count}${row.unit} 기준${row.applied ? "" : " · 이번 견적 미포함 공정"}</span></div>
+<div class="mpOpts">${g.options
+        .map((o, i) => {
+          const d = Math.round((o.price - row.basePrice) * 10000 * row.count);
+          return `<button type="button" class="mpOpt${i === row.index ? " on" : ""}${o.base ? " base" : ""}" data-do="mat-${row.key}-${i}" aria-pressed="${i === row.index}">${esc(o.name)}<em>${matDeltaText(d)}</em></button>`;
+        })
+        .join("")}</div></div>`;
+    })
+    .join("")}
+<div class="mpSum"><span>자재 선택 차액 합계</span><strong data-mat-delta>${matDeltaText(quoteData().materialsDelta)}</strong></div>
+<p class="mpNote">※ 자재 평균 단가는 오늘의집 인테리어 자재 랭킹 기준이며, 최종 자재·금액은 실측 상담에서 확정됩니다.</p></div>`;
+}
+
+/** 적용 자재 사양 카드 (자재 선택과 연동) */
+function matCardHTML(q) {
+  const m = q.meta;
+  return `<section class="matCard" id="matCard"><h3>적용 자재 사양 <small>${m.grade} · ${styles[state.style]}</small></h3>
+${materialsFor(m.gradeIndex, state.style)
+    .map(
+      ([key, value], i) =>
+        `<div class="material"><span class="sample s${i}"></span><strong>${key}</strong><span class="matVal">${value}</span></div>`,
+    )
+    .join("")}
+<p class="matNote">고른 인기 자재는 위 사양과 견적에 바로 반영됩니다. 색상·모델은 현장 상담에서 확정합니다.</p></section>`;
+}
 
 // ── 손님 화면: 금액 대신 보여 줄 "포함 공정 & 주요 적용 자재" ─────────────
 const bucketMaterialKeys = {
@@ -409,6 +434,26 @@ ${amounts ? `<b class="inclAmt" data-bucket="${b.key}">${won(b.amount)}</b>` : "
     .join("")}</div>`;
 }
 
+/** 자재를 바꾸면 사양·체크리스트·합계를 그 자리에서 다시 그립니다. */
+function refreshMaterials() {
+  if (mode !== "survey") {
+    paint();
+    return;
+  }
+  const q = quoteData();
+  const pick = $("#matPick");
+  if (pick) pick.outerHTML = materialPickerHTML();
+  const mc = $("#matCard");
+  if (mc) mc.outerHTML = matCardHTML(q);
+  const panel = $("#inclPanel");
+  if (panel) panel.innerHTML = includedHTML(q);
+  const adm = $("#admBreak");
+  if (adm) adm.outerHTML = adminBreakdownHTML(q);
+  document.querySelectorAll("[data-total]").forEach((el) => (el.textContent = won(q.total)));
+  document.querySelectorAll("[data-korean]").forEach((el) => (el.textContent = q.korean));
+  draw();
+}
+
 // ── 관리자 전용: 공정별 금액 확인·직접 수정 ──────────────────────────────
 const groupAmount = (key) => quoteData().groups.find((g) => g.key === key)?.amount ?? 0;
 const baseGroupAmount = (key) =>
@@ -449,6 +494,8 @@ let state = {
   scheduleNote: "",
   // 관리자(대표님)가 화면에서 직접 고친 공정별 금액: { 공정 key: 원 단위 금액 }
   overrides: {},
+  // 고객이 고른 인기 자재(오늘의집 랭킹): { 자재 key: 옵션 번호 }
+  materials: {},
 };
 const OVERRIDE_KEY = "uncle-quote-amount-overrides";
 function readOverrides() {
@@ -467,6 +514,24 @@ function writeOverrides() {
   }
 }
 state.overrides = readOverrides();
+// 고른 인기 자재도 이 기기에 기억해 둡니다.
+const MATERIAL_KEY = "uncle-quote-materials";
+function readMaterials() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MATERIAL_KEY) || "{}");
+    return saved && typeof saved === "object" ? saved : {};
+  } catch {
+    return {};
+  }
+}
+function writeMaterials() {
+  try {
+    localStorage.setItem(MATERIAL_KEY, JSON.stringify(state.materials || {}));
+  } catch {
+    /* 저장 공간이 없으면 화면에만 반영합니다. */
+  }
+}
+state.materials = readMaterials();
 let room = 0;
 // 화면 모드: "survey" = 간편 설문 위저드(첫 진입 기본), "detail" = 기존 상세 견적 계산기
 let mode = "survey";
@@ -608,7 +673,7 @@ function galleryHTML() {
   return `<div class="workBlock" id="work">
 <div class="caseHead"><h3>시공 완료 현장 갤러리</h3>
 <a href="https://m.blog.naver.com/ffffixus" target="_blank" rel="noopener noreferrer">블로그 전체 보기 ${I("chevron-right")}</a></div>
-<p class="caseSub">공간별 마감과 실제 적용한 자재를 기준으로 정리한 시공 사례입니다. 사진을 누르면 마감 포인트와 자재 스펙을 함께 볼 수 있습니다.</p>
+<p class="caseSub">대표님이 직접 시공한 실제 현장 사진과, 그 현장에 실제로 사용한 자재를 그대로 정리했습니다. 사진을 누르면 마감 포인트와 자재 스펙을 함께 볼 수 있습니다.</p>
 <div class="workGrid">${showcases
     .map(
       (w, i) => `<article class="workCard">
@@ -627,7 +692,7 @@ function galleryHTML() {
 <div class="workSpecGrid">${keyMaterials
     .map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`)
     .join("")}</div>
-<p class="workNote">※ 사진은 시공 분위기를 담은 이미지이며, 자재는 등급·현장 조건에 따라 상담에서 색상·모델을 확정합니다.</p></div>
+<p class="workNote">※ 대표님이 직접 시공한 실제 현장 사진이며, 표기한 자재는 그 현장에 실제로 사용한 제품입니다. 새 현장은 등급·현장 조건에 따라 상담에서 색상·모델을 확정합니다.</p></div>
 </div>`;
 }
 
@@ -693,7 +758,7 @@ const adminOn = () => !!adminPass;
 
 /** 설문 결과 화면: 관리자에게만 보이는 6개 분류 합계 */
 function adminBreakdownHTML(q) {
-  return `<div class="svPanel svPanelWide admPanel">
+  return `<div class="svPanel svPanelWide admPanel" id="admBreak">
 <h3>${I("wallet")}공정별 금액 <small>대표님 로그인 상태에서만 보입니다</small></h3>
 <div class="admBuckets">${summaryBreakdown(q)
     .filter((b) => b.amount > 0)
@@ -743,14 +808,8 @@ ${sheetNotes(q).map((n) => `<p class="notice sub">${n}</p>`).join("")}
       ? "관리자 로그인 상태입니다. 공정별 금액을 직접 고칠 수 있고, 14개 공정 상세 견적서(집계표·세부 내역서)를 PDF/PNG로 열 수 있습니다."
       : `※ 상세 공정별 세부 내역서(PDF)는 방문 실측·상담 후 제공됩니다.`
   }</p></section>
-<section class="matCard"><h3>적용 자재 사양 <small>${m.grade} · ${styles[state.style]}</small></h3>
-${materialsFor(m.gradeIndex, state.style)
-  .map(
-    ([key, value], i) =>
-      `<div class="material"><span class="sample s${i}"></span><strong>${key}</strong><span class="matVal">${value}</span></div>`,
-  )
-  .join("")}
-<p class="matNote">표시된 자재는 등급 기준 예시이며, 현장 상담에서 색상과 모델을 확정합니다.</p></section>`;
+${matCardHTML(q)}
+${materialPickerHTML()}`;
 }
 
 function estimateHTML(q) {
@@ -932,9 +991,10 @@ ${badgeHTML(q)}
 ${adminOn() ? adminBreakdownHTML(q) : ""}
 <div class="svStack">
 <div class="svPanel svPanelWide"><h3>${I("list-checks")}포함 공정 &amp; 주요 적용 자재</h3>
-${includedHTML(q)}
+<div id="inclPanel">${includedHTML(q)}</div>
 <p class="svNote">${esc(m.grade)} · ${esc(styles[state.style])} 기준 예시이며, 자재 색상·모델은 상담에서 확정합니다.</p></div>
 </div>
+${materialPickerHTML()}
 <p class="notice svNotice">※ 상세 공정별 세부 견적서는 현장 방문 실측 및 전문 상담 후 제공됩니다.</p>
 <div class="svCtas">${B("consult", "원클릭 방문실측 상담 신청", "headset", "dark action")}${B("mode-detail", "상세 견적 모드로 미세 조정", "sliders-horizontal", "action")}</div>
 <p class="svRestart">${B("sv-restart", "설문 다시 하기")}</p>
@@ -1058,6 +1118,17 @@ function summaryText(q) {
     `[포함 공정 & 주요 자재]`,
     ...list.map((b) => `- ${b.label}: ${b.items.join(" · ") || b.note}`),
   ];
+  if (q.meta.materials?.some((r) => r.changed && r.applied)) {
+    lines.push("", "[선택 자재 · 오늘의집 인기 자재]");
+    q.meta.materials
+      .filter((r) => r.changed && r.applied)
+      .forEach((r) =>
+        lines.push(
+          `- ${r.label}: ${r.name} (기본 ${r.base}) ${r.delta >= 0 ? "+" : "-"}${num(Math.abs(r.delta))}원`,
+        ),
+      );
+    lines.push(`- 자재 차액 합계: ${q.materialsDelta >= 0 ? "+" : "-"}${num(Math.abs(q.materialsDelta))}원`);
+  }
   if (q.extraRows.length) {
     lines.push("", "[추가 공정]");
     q.extraRows.forEach((e) =>
@@ -1140,6 +1211,14 @@ function sheetHTML(q) {
 </tbody></table>
 </div>
 <div class="qs-sum"><span>합계금액 (VAT별도)</span><strong>${q.korean}</strong><b>₩${num(q.total)}</b></div>
+<div class="qs-mat"><h3>선택 자재 (오늘의집 인기 자재)</h3>
+<table class="qs-mat-table"><thead><tr><th>구분</th><th>선택 자재</th><th>기본 자재</th><th>차액</th></tr></thead><tbody>${q.meta.materials
+    .map(
+      (r) =>
+        `<tr${r.changed && r.applied ? ' class="on"' : ""}><td>${r.label}</td><td>${esc(r.name)}</td><td>${esc(r.base)}</td><td class="r">${!r.applied ? "미적용" : r.delta === 0 ? "기본" : `${r.delta > 0 ? "+" : "-"}${num(Math.abs(r.delta))}`}</td></tr>`,
+    )
+    .join("")}</tbody></table>
+<p class="qs-mat-note">※ 자재 평균 단가는 오늘의집 인테리어 자재 랭킹 기준이며, 최종 자재·금액은 실측 상담에서 확정됩니다.</p></div>
 <table class="qs-table">
 ${tableHead()}
 <tbody>
@@ -1214,7 +1293,7 @@ function saveQuotePng() {
     20 +
     HEAD + 38 + 38 + q.activeGroups.length * ROW + ROW + 24 +
     q.activeGroups.length * (HEAD + PROC + ROW + 16) + totalLines * ROW +
-    132;
+    160;
   const c = document.createElement("canvas");
   c.width = W;
   c.height = Math.min(12000, H);
@@ -1394,7 +1473,32 @@ function saveQuotePng() {
   font(12, "500");
   ctx.fillStyle = "#666672";
   ctx.fillText("※ 본 견적은 VAT 별도 예상 견적이며, 현장 실측 후 확정됩니다.", PAD, y + 10);
-  ctx.fillText("엉클디자인 by 집고치는삼촌 · 부산시 동래구 명안로 71번길 3 1F · 0507-1357-1254", PAD, y + 34);
+  if (q.meta.materials?.some((r) => r.changed && r.applied)) {
+    ctx.fillText(
+      `※ 선택 자재: ${q.meta.materials
+        .filter((r) => r.changed && r.applied)
+        .map((r) => `${r.label} ${r.name}`)
+        .join(" · ")}`.slice(0, 96),
+      PAD,
+      y + 34,
+    );
+    ctx.fillText(
+      `※ 자재 차액 합계 ${q.materialsDelta >= 0 ? "+" : "-"}${num(Math.abs(q.materialsDelta))}원 · 자재 평균 단가는 오늘의집 인테리어 자재 랭킹 기준이며 최종 금액은 실측 상담에서 확정됩니다.`,
+      PAD,
+      y + 58,
+    );
+    ctx.fillText(
+      "엉클디자인 by 집고치는삼촌 · 부산시 동래구 명안로 71번길 3 1F · 0507-1357-1254",
+      PAD,
+      y + 82,
+    );
+  } else {
+    ctx.fillText(
+      "엉클디자인 by 집고치는삼촌 · 부산시 동래구 명안로 71번길 3 1F · 0507-1357-1254",
+      PAD,
+      y + 34,
+    );
+  }
 
   const a = document.createElement("a");
   a.href = c.toDataURL("image/png");
@@ -1460,7 +1564,7 @@ function workDetail(i) {
 <div class="workSpecBox">${w.materials
       .map(([k, v]) => `<div><strong>${k}</strong><span>${v}</span></div>`)
       .join("")}</div>
-<p class="workNote">※ 사진은 시공 분위기를 담은 이미지이며, 자재는 현장 상담에서 색상·모델을 확정합니다.</p>
+<p class="workNote">※ 대표님이 직접 시공한 실제 현장 사진이며, 표기한 자재는 그 현장에 실제로 사용한 제품입니다. 새 현장의 자재는 상담에서 색상·모델을 확정합니다.</p>
 <a class="btn" href="${w.url}" target="_blank" rel="noopener noreferrer">블로그 후기 보기</a>`,
     true,
     "workDialog",
@@ -1802,6 +1906,13 @@ document.onclick = (e) => {
   }
   if (action.startsWith("work-")) {
     return workDetail(n);
+  }
+  if (action.startsWith("mat-")) {
+    const [, key, idx] = action.match(/^mat-(.+)-(\d+)$/) || [];
+    if (!key) return;
+    state.materials = { ...state.materials, [key]: Number(idx) };
+    writeMaterials();
+    return refreshMaterials();
   }
   if (action.startsWith("extra-")) {
     const key = action.slice(6);
