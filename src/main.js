@@ -102,6 +102,19 @@ const styles = [
   "프리미엄 럭셔리",
 ];
 const roomNames = ["거실", "주방 / 식당", "안방", "욕실"];
+// 희망 시공 일정 (설문·상세 모드 공통, 견적 금액에는 영향 없음)
+const schedules = [
+  { key: "fast", label: "1개월 이내", note: "빠른 시공 원해요" },
+  { key: "m1-2", label: "1~2개월 이내", note: "일정 여유가 있어요" },
+  { key: "m2-3", label: "2~3개월 이내", note: "여유 있게 준비" },
+  { key: "later", label: "3개월 이후", note: "일정 조율 필요" },
+];
+const scheduleText = () => {
+  const s = schedules.find((x) => x.key === state.schedule);
+  const memo = (state.scheduleNote || "").trim();
+  if (s) return memo ? `${s.label} (${memo})` : s.label;
+  return memo ? `미정 (${memo})` : "미정 · 상담에서 조율";
+};
 const roomKeys = ["", "kitchen", "bedroom", "bath"];
 const styleTone = [
   { wall: "회벽화이트", floor: "화이트 오크" },
@@ -431,6 +444,9 @@ let state = {
   style: 0,
   extras: ["island", "wardrobe", "fridge", "entry"],
   counts: { fan: 1, wardrobe: 1 },
+  // 희망 시공 일정: schedules 의 key + 선택 메모(예: "2027년 3월 초")
+  schedule: "",
+  scheduleNote: "",
   // 관리자(대표님)가 화면에서 직접 고친 공정별 금액: { 공정 key: 원 단위 금액 }
   overrides: {},
 };
@@ -529,6 +545,11 @@ ${
         .join("")}</div><small>선택한 공정만 계산하며, 기본 철거·보양과 공과잡비 최소분이 함께 포함됩니다.</small>`
     : `<small>14개 공정 전체(철거·가설 ~ 공과잡비)를 포함한 전체 공사입니다.</small>`
 }
+</div>
+<div class="field"><label>희망 시공 일정 <small>일정은 상담에서 조율</small></label><div class="seg schedule">${schedules
+    .map((s) => B("schedule-" + s.key, s.label, "", state.schedule === s.key ? "chosen" : ""))
+    .join("")}</div>
+<input type="text" class="scheduleNote" id="scheduleNote" data-schedule-note maxlength="30" placeholder="희망 월·날짜 메모 (선택) 예: 2027년 3월 초" value="${esc(state.scheduleNote || "")}" aria-label="희망 시공 월·날짜 메모">
 </div>
 </section>
 <section class="step"><h3><b>2</b> 자재 등급 &amp; 스타일</h3>
@@ -777,7 +798,13 @@ function svStep1() {
 <div class="svQ"><div class="svLabel">주거 형태</div>
 <div class="svChoices three">${buildings
     .map((b, i) => svCard("building-" + i, b.key, b.note, state.building === b.key))
-    .join("")}</div></div>`;
+    .join("")}</div></div>
+<div class="svQ"><div class="svLabel">희망 시공 일정 <small>지금 정하지 않아도 됩니다</small></div>
+<div class="svChoices two">${schedules
+    .map((s) => svCard("schedule-" + s.key, s.label, s.note, state.schedule === s.key))
+    .join("")}</div>
+<input class="svDate" id="scheduleNote" data-schedule-note type="text" maxlength="30" placeholder="희망 월·날짜 메모 (선택) 예: 2027년 3월 초" value="${esc(state.scheduleNote || "")}" aria-label="희망 시공 월·날짜 메모">
+</div>`;
 }
 
 function svStep2() {
@@ -881,6 +908,7 @@ function svChipsHTML(m) {
     m.grade,
     styles[state.style],
     scopeLabel(m.scope) + (picked.length ? ` · ${picked.join("·")}` : ""),
+    `시공 희망 ${scheduleText()}`,
   ];
   return `<div class="svChips">${chips.map((c) => `<span>${esc(c)}</span>`).join("")}</div>`;
 }
@@ -920,7 +948,12 @@ function render() {
   $("#app").innerHTML =
     headerHTML() +
     `<main class="${survey ? "surveyMain" : ""}">${
-      survey ? surveyHTML() : asideHTML() + simHTML() + estimateHTML(q)
+      survey
+        ? surveyHTML() +
+          (step < 5
+            ? `<section class="survey svCases" id="cases">${casesInner()}</section>`
+            : "")
+        : asideHTML() + simHTML() + estimateHTML(q)
     }</main>` +
     footerHTML() +
     (survey ? "" : `<div class="bar" id="bar">${barHTML(q)}</div>`);
@@ -1018,6 +1051,7 @@ function summaryText(q) {
       m.region === "other" ? " (지방 출장·경비 포함)" : " (출장경비 무료)"
     }`,
     `조건: 방 ${m.rooms}개 / 욕실 ${m.baths}개 · ${styles[state.style]} 스타일`,
+    `희망 시공 일정: ${scheduleText()}`,
     `합계금액(VAT별도): ${q.korean} / ₩${num(q.total)}`,
     `예상 공사 기간: ${q.duration.label} · ${q.warranty.label}`,
     ``,
@@ -1391,7 +1425,7 @@ function consult() {
     "방문 실측 · 무료 상담",
     `<div class="consult">
 <p class="copyDone" id="copyDone">${I("check")}견적 내용을 복사하고 있습니다…</p>
-<h4>${metaLine(q.meta)}<br>합계금액 (VAT별도) ${won(q.total)} · ${q.duration.label}</h4>
+<h4>${metaLine(q.meta)}<br>희망 시공 ${scheduleText()} · 합계금액 (VAT별도) ${won(q.total)} · ${q.duration.label}</h4>
 <label class="copyLabel" for="copyBox">복사된 견적 요약</label>
 <textarea id="copyBox" class="copyBox" rows="7" readonly>${esc(txt)}</textarea>
 <p>전화로 바로 상담하시거나, 네이버 예약 폼에 복사한 견적을 붙여넣어 주시면 방문 실측 일정을 잡아 드립니다. <b class="plain">방문 실측은 무료</b>입니다.</p>
@@ -1702,6 +1736,12 @@ const amountField = (target) =>
   target instanceof Element ? target.closest("[data-amt]") : null;
 
 document.addEventListener("input", (e) => {
+  const note =
+    e.target instanceof Element ? e.target.closest("[data-schedule-note]") : null;
+  if (note) {
+    state.scheduleNote = note.value.slice(0, 30);
+    return;
+  }
   const el = amountField(e.target);
   if (!el) return;
   setAmountOverride(el.dataset.amt, el.value);
@@ -1748,6 +1788,10 @@ document.onclick = (e) => {
     if (modal.open) modal.close();
     return;
   }
+  if (action.startsWith("schedule-")) {
+    state.schedule = action.slice(9);
+    return render();
+  }
   if (action.startsWith("proc-")) {
     const key = action.slice(5);
     state.processes = state.processes.includes(key)
@@ -1787,6 +1831,9 @@ document.onclick = (e) => {
       return modal.close();
     case "home":
       modal.close();
+      mode = "survey";
+      step = 1;
+      render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     case "mode-survey":
       modal.close();
