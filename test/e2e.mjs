@@ -116,7 +116,7 @@ async function suite(label, viewport) {
   check(`[${label}] 프리셋 총액 계산`, presetTotal > 0, String(presetTotal));
   check(
     `[${label}] 프리셋 안내 배너`,
-    /프리셋으로 채운 조건/.test(await page.locator(".svBanner").first().innerText()),
+    /프리셋 적용/.test(await page.locator(".svBanner").first().innerText()),
   );
   await noHScroll("프리셋 결과");
 
