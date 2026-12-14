@@ -115,14 +115,21 @@ let state = {
   },
   plan = "",
   room = 0,
-  alternate = false;
+  alternate = false,
+  aiImages = {},
+  generating = false;
 const roomKeys = ["", "kitchen", "bedroom", "bath"];
+const aiRoomNames = ["living", "kitchen", "bedroom", "bath"];
+const aiOptMap = ["open balcony extension", "luxury kitchen island and cabinets", "luxury hotel bathroom", "recessed indirect lighting", "ceiling system air conditioner", "modern ceiling fan", "slim glass partition sliding door"];
+const AI_WORKER_URL = "https://uncle-design-ai.bbangchae.workers.dev/";
 const photo = (i, s = state.style) => {
+  const aiSrc = s === state.style ? aiImages[`${s}-${i}`] : "";
   const src =
-    s === 0
+    aiSrc ||
+    (s === 0
       ? `./${i ? "r" + i : alternate ? 6 : 0}.webp`
-      : `./${i ? `s${s}-${roomKeys[i]}` : s}.webp`;
-  return `<img alt="${styles[s]} ${rooms[i]}" src="${src}" style="transform:scaleX(${alternate && s && !i ? -1 : 1})">`;
+      : `./${i ? `s${s}-${roomKeys[i]}` : s}.webp`);
+  return `<img alt="${styles[s]} ${rooms[i]}" src="${src}" style="transform:scaleX(${!aiSrc && alternate && s && !i ? -1 : 1})">`;
 };
 const info = () => esc(state.home) + " " + state.area + "평";
 const summary = () =>
@@ -218,9 +225,9 @@ ${B("search", "아파트 검색으로 찾기", "search", "wide")}<input hidden t
       )
       .join(
         "",
-      )}</div>${B("generate", "실사 인테리어 생성하기", "sparkles", "dark action")}</aside>
+      )}</div>${B("generate", generating ? "AI 시안 생성 중... (약 5초)" : "실사 인테리어 생성하기", "sparkles", "dark action")}</aside>
 <section id="sim"><div class="title"><div><h2>인테리어 시뮬레이션 결과</h2><p>선택한 평면도와 스타일로 완성한 우리집 리모델링 예시입니다.</p></div><div class="tabs">${B("rooms", "공간별 보기", "layout-grid", "active")}${B("tour", "3D 투어 (베타)", "box")}${B("compare", "비교 보기 (A/B)", "columns-2")}</div></div>
-<div class="hero">${photo(room)}<span>${rooms[room]}${selected.length ? " · " + selected.map((i) => extras[i]).join(" · ") : ""}</span><div>${B("gallery", "<u>갤러리</u>", "image")}${B("zoom", "<u>확대</u>", "maximize")}</div></div>
+<div class="hero">${photo(room)}<span>${rooms[room]}${aiImages[`${state.style}-${room}`] ? " · AI 맞춤 생성" : ""}${selected.length ? " · " + selected.map((i) => extras[i]).join(" · ") : ""}</span><div>${B("gallery", "<u>갤러리</u>", "image")}${B("zoom", "<u>확대</u>", "maximize")}</div></div>
 <div class="thumbs">${rooms.map((name, i) => (room === i ? "" : B("room" + i, photo(i) + "<span>" + name + "</span>"))).join("")}</div>
 <div class="others"><h3>다른 스타일도 비교해보세요</h3><div class="thumbs">${styles
       .map((name, i) =>
@@ -556,9 +563,7 @@ document.onclick = (e) => {
     case "plan":
       return show(info(), '<img class="preview" src="' + floorPlan() + '">');
     case "generate":
-      alternate = !alternate;
-      room = 0;
-      refresh();
+      return runAiGenerate();
     case "zoom":
       return show(
         rooms[room],
@@ -723,4 +728,39 @@ document.onclick = (e) => {
     }
   }
 };
+async function runAiGenerate() {
+  if (generating) return;
+  generating = true;
+  render();
+  try {
+    const src = floorPlan();
+    const img = await new Promise((res, rej) => {
+      const i = new window.Image();
+      i.crossOrigin = "anonymous";
+      i.onload = () => res(i);
+      i.onerror = rej;
+      i.src = src;
+    });
+    const c = document.createElement("canvas");
+    const r = Math.min(1, 512 / Math.max(img.width, img.height));
+    c.width = Math.max(64, Math.round(img.width * r));
+    c.height = Math.max(64, Math.round(img.height * r));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.85));
+    const fd = new FormData();
+    fd.append("style", styles[state.style]);
+    fd.append("room", aiRoomNames[room] || "living");
+    fd.append("options", state.selected.map((i) => aiOptMap[i]).filter(Boolean).join(", "));
+    if (blob) fd.append("image", blob, "plan.jpg");
+    const resp = await fetch(AI_WORKER_URL, { method: "POST", body: fd });
+    const data = await resp.json();
+    if (!data.ok || !data.image) throw new Error(data.error || "생성 실패");
+    aiImages[`${state.style}-${room}`] = "data:image/jpeg;base64," + data.image;
+  } catch (err) {
+    alert("AI 시안 생성에 실패했습니다: " + (err?.message || "잠시 후 다시 시도해 주세요."));
+  } finally {
+    generating = false;
+    render();
+  }
+}
 render();
