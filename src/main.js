@@ -1593,7 +1593,7 @@ ${B("admin-sheet", "현재 조건 상세 견적서 (14개 공정 PDF/PNG) 열기
 <p class="adminMsg" id="adminMsg">${esc(message)}</p>
 </form>
 <div class="admPanel admPanelModal"><h4 class="admPanelTitle">${I("wallet")}현재 조건 공정별 금액 수정</h4>
-<p class="adminSub">금액을 고치면 총액과 상세 견적서에 바로 반영되고 이 브라우저에 저장됩니다. (조정 <b data-adj-count>${overrideCount() ? `${overrideCount()}개 공정 적용 중` : "없음"}</b>)</p>
+<p class="adminSub">금액을 고치면 총액과 상세 견적서에 바로 반영되고 이 브라우저에 저장됩니다. (조정 <span data-adj-count>${overrideCount() ? `${overrideCount()}개 공정 적용 중` : "없음"}</span>)</p>
 ${amountEditorHTML(quoteData())}
 </div></div>`,
   );
