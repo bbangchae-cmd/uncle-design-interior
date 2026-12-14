@@ -173,7 +173,7 @@ const cases = [
   },
 ];
 
-// 시공 완료 현장 갤러리 (실제 시공 완료 실사 + 적용 자재)
+// 시공 완료 현장 갤러리 (시공 사례 사진 + 적용 자재 스펙)
 const showcases = [
   {
     id: "kitchen",
@@ -466,12 +466,12 @@ function galleryHTML() {
   return `<div class="workBlock" id="work">
 <div class="caseHead"><h3>시공 완료 현장 갤러리</h3>
 <a href="https://m.blog.naver.com/ffffixus" target="_blank" rel="noopener noreferrer">블로그 전체 보기 ${I("chevron-right")}</a></div>
-<p class="caseSub">집고치는삼촌이 시공을 마친 현장의 완료 실사입니다. 사진을 누르면 공간별 마감 포인트와 실제 적용한 자재 스펙을 함께 볼 수 있습니다.</p>
+<p class="caseSub">공간별 마감과 실제 적용한 자재를 기준으로 정리한 시공 사례입니다. 사진을 누르면 마감 포인트와 자재 스펙을 함께 볼 수 있습니다.</p>
 <div class="workGrid">${showcases
     .map(
       (w, i) => `<article class="workCard">
 <button type="button" class="workFig" data-do="work-${i}" aria-label="${w.name} ${w.room} 자재 스펙 보기">
-<img alt="${w.name} ${w.room} 시공 완료 실사" src="${w.photo}" loading="lazy"><span class="workRoom">${w.room}</span></button>
+<img alt="${w.name} ${w.room} 시공 사례" src="${w.photo}" loading="lazy"><span class="workRoom">${w.room}</span></button>
 <div class="workBody"><strong>${w.name}</strong><span class="caseMeta">${w.areaLabel}</span>
 <div class="workChips">${w.materials
         .slice(0, 3)
@@ -485,7 +485,7 @@ function galleryHTML() {
 <div class="workSpecGrid">${keyMaterials
     .map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`)
     .join("")}</div>
-<p class="workNote">※ 완료 실사는 실제 시공 현장 사진이며, 자재는 등급·현장 조건에 따라 상담에서 색상·모델을 확정합니다.</p></div>
+<p class="workNote">※ 사진은 시공 분위기를 담은 이미지이며, 자재는 등급·현장 조건에 따라 상담에서 색상·모델을 확정합니다.</p></div>
 </div>`;
 }
 
@@ -1074,14 +1074,14 @@ function workDetail(i) {
   show(
     `${w.name} · ${w.room}`,
     `<p class="workMeta">${w.areaLabel} · ${w.headline}</p>
-<div class="workShot"><img alt="${w.name} ${w.room} 시공 완료 실사" src="${w.photo}"></div>
+<div class="workShot"><img alt="${w.name} ${w.room} 시공 사례" src="${w.photo}"></div>
 <h4>마감 포인트</h4>
 <ul class="workList">${w.points.map((p) => `<li>${p}</li>`).join("")}</ul>
 <h4>사용 자재 스펙</h4>
 <div class="workSpecBox">${w.materials
       .map(([k, v]) => `<div><strong>${k}</strong><span>${v}</span></div>`)
       .join("")}</div>
-<p class="workNote">※ 완료 실사는 실제 시공 현장 사진이며, 자재는 현장 상담에서 색상·모델을 확정합니다.</p>
+<p class="workNote">※ 사진은 시공 분위기를 담은 이미지이며, 자재는 현장 상담에서 색상·모델을 확정합니다.</p>
 <a class="btn" href="${w.url}" target="_blank" rel="noopener noreferrer">블로그 후기 보기</a>`,
     true,
     "workDialog",
