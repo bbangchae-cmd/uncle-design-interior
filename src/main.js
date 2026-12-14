@@ -415,7 +415,7 @@ function amountEditorHTML(q) {
       (g) => `<label class="admAmtRow"><span>${g.no}. ${esc(g.label)}</span>${amountInput(g)}</label>`,
     )
     .join("")}</div>
-<div class="admAmtBtns">${B("amt-reset", "조정 전체 초기화", "", "wide")}${B("download", "상세 견적서로 확인", "file-text", "wide")}</div>
+<div class="admAmtBtns">${B("amt-reset", "조정 전체 초기화", "", "")}${B("download", "상세 견적서로 확인", "file-text", "")}</div>
 </details>`;
 }
 
@@ -1899,7 +1899,9 @@ document.onclick = (e) => {
     case "amt-reset":
       state.overrides = {};
       writeOverrides();
-      return render();
+      render();
+      if (modal.open) adminPanel("공정별 조정 금액을 모두 초기화했습니다.");
+      return;
     case "admin":
       return adminPass ? adminPanel() : adminLogin();
     case "admin-pw":
