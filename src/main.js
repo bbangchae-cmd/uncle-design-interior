@@ -21,14 +21,20 @@ import {
   FolderHeart,
   UserRound,
   Building2,
+  Lock,
 } from "lucide";
 import {
   buildings,
   grades,
   processes,
   extras,
+  furnitureOptions,
+  regions,
   quote,
   extraAmount,
+  furnitureAmount,
+  getConfig,
+  setConfig,
   formatM2,
 } from "./model";
 
@@ -52,6 +58,7 @@ const icons = {
   FolderHeart,
   UserRound,
   Building2,
+  Lock,
 };
 const draw = () => createIcons({ icons });
 const $ = (s) => document.querySelector(s);
@@ -332,11 +339,12 @@ let state = {
   rooms: 3,
   baths: 2,
   scope: "full",
+  region: "busan",
   processes: ["wallpaper", "flooring"],
   grade: "표준형",
   style: 0,
-  extras: [],
-  counts: { fan: 1 },
+  extras: ["island", "wardrobe", "fridge", "entry"],
+  counts: { fan: 1, wardrobe: 1 },
 };
 let room = 0;
 
@@ -349,8 +357,16 @@ const photo = (i, s = state.style) =>
   }.webp">`;
 const countOf = (e) =>
   Math.min(e.max || 1, Math.max(1, Math.round(Number(state.counts?.[e.key]) || 1)));
-const metaLine = (m) =>
-  `${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)} · 방 ${m.rooms}개 / 욕실 ${m.baths}개`;
+const isFurniture = (key) => furnitureOptions.some((o) => o.key === key);
+const optionOf = (key) => extras.find((e) => e.key === key) || furnitureOptions.find((o) => o.key === key);
+const amountOf = (o) =>
+  isFurniture(o.key)
+    ? furnitureAmount(o, state.counts)
+    : extraAmount(o, { ...state, counts: state.counts });
+const metaLine = (m) => {
+  const region = regions.find((r) => r.key === m.region) || regions[0];
+  return `${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)} · 방 ${m.rooms}개 / 욕실 ${m.baths}개 · ${region.label}`;
+};
 
 function headerHTML() {
   return `<header>${B("home", "집고치는삼촌", "house", "brand")}<span>부산 중심 · 전국 시공</span>
@@ -370,6 +386,14 @@ function asideHTML() {
 <div class="field"><label>건물 유형</label><div class="seg">${buildings
     .map((b, i) => B("building-" + i, b.key, "", state.building === b.key ? "chosen" : ""))
     .join("")}</div></div>
+<div class="field"><label>시공 지역 <small>출장·숙박 경비</small></label><div class="seg region">${regions
+    .map((r) => B("region-" + r.key, r.label, "", state.region === r.key ? "chosen" : ""))
+    .join("")}</div>
+<small>${
+    state.region === "other"
+      ? `타지역은 공과잡비에 지방 출장·경비 ${(getConfig().travel / 10000).toLocaleString("ko-KR")}만 원이 반영됩니다.`
+      : "부산·양산은 출장경비가 무료입니다."
+  }</small></div>
 <div class="field"><label for="areaRange">평수 <output id="areaOut">${state.area}평 / ${formatM2(state.area)}㎡</output></label>
 <div class="areaRow"><input type="range" id="areaRange" min="8" max="80" step="1" value="${state.area}"><span class="areaNum"><input type="number" id="areaNum" min="8" max="80" step="1" value="${state.area}" inputmode="numeric" aria-label="평수 직접 입력">평</span></div>
 <div class="quick">${[18, 24, 30, 34, 40].map((n) => B("area-" + n, n + "평", "", state.area === n ? "chosen" : "")).join("")}</div>
@@ -391,7 +415,7 @@ ${
     .map(
       (g, i) => `<button type="button" class="grade${state.grade === g.key ? " chosen" : ""}" data-do="grade-${i}">
 ${g.featured ? '<em class="badge">기본 추천</em>' : ""}
-<strong>${g.key}</strong><span class="gRate">평당 ${g.rate}만 원</span><small>${g.tag}</small></button>`,
+<strong>${g.key}</strong><span class="gRate">평당 ${getConfig().gradeRates[g.key] ?? g.rate}만 원</span><small>${g.tag}</small></button>`,
     )
     .join("")}</div>
 <small>${
@@ -411,6 +435,9 @@ ${g.featured ? '<em class="badge">기본 추천</em>' : ""}
     .join("")}</div>
 </section>
 <section class="step"><h3><b>3</b> 추가 공정 <small>선택하면 바로 반영</small></h3>
+<div class="optHead">맞춤 가구 옵션 <small>실제 견적서 12. 가구공사 단가</small></div>
+<div class="extras">${furnitureOptions.map(extraRow).join("")}</div>
+<div class="optHead">추가 공정 <small>확장·샷시·에어컨·중문·실링팬</small></div>
 <div class="extras">${extras.map(extraRow).join("")}</div>
 </section>
 </aside>`;
@@ -419,10 +446,10 @@ ${g.featured ? '<em class="badge">기본 추천</em>' : ""}
 function extraRow(e) {
   const on = state.extras.includes(e.key);
   const n = countOf(e);
-  const price = `+${(extraAmount(e, { ...state, counts: state.counts }) / 10000).toLocaleString("ko-KR")}만`;
+  const price = `+${(amountOf(e) / 10000).toLocaleString("ko-KR")}만`;
   const card = `<button type="button" class="extra${on ? " chosen" : ""}" data-do="extra-${e.key}">
 ${I(e.icon)}<span class="exText"><strong>${e.label}</strong><small>${e.note}</small></span>
-<span class="exPrice">${price}</span></button>`;
+<span class="exPrice">${price}${e.max ? " /" + e.unit : ""}</span></button>`;
   if (!e.max) return card;
   return `<div class="extraRow">${card}${
     on
@@ -533,6 +560,7 @@ function estimateInner(q) {
 <div class="total" aria-live="polite"><span>합계금액 (VAT별도)</span><strong>${won(q.total)}</strong></div>
 ${badgeHTML(q)}
 ${notice}
+${sheetNotes(q).map((n) => `<p class="notice sub">${n}</p>`).join("")}
 <footer>${B("download", "상세 견적서 다운로드", "file-text", "dark action")}${B("consult", "방문실측 · 무료 상담", "headset", "action")}</footer></section>
 <section class="matCard"><h3>적용 자재 사양 <small>${m.grade} · ${styles[state.style]}</small></h3>
 ${materialsFor(m.gradeIndex, state.style)
@@ -552,7 +580,7 @@ function footerHTML() {
   return `<section class="faq"><h2>자주 묻는 질문</h2>${faq
     .map(([q, a]) => `<details name="faq"><summary>${q}</summary><p>${a}</p></details>`)
     .join("")}</section>
-<footer class="company">${contact}</footer>`;
+<footer class="company">${contact}<button type="button" class="adminLink" data-do="admin">${I("lock")}관리자</button></footer>`;
 }
 
 function barHTML(q) {
@@ -582,10 +610,11 @@ function paint() {
   if (simMeta)
     simMeta.textContent = `${metaLine(q.meta)} 조건에 맞춘 스타일 무드입니다. 마감재는 상담 시 확정합니다.`;
   document.querySelectorAll(".extra").forEach((el) => {
-    const e = extras.find((x) => el.dataset.do === "extra-" + x.key);
+    const key = (el.dataset.do || "").replace("extra-", "");
+    const o = optionOf(key);
     const price = el.querySelector(".exPrice");
-    if (e && price)
-      price.textContent = `+${(extraAmount(e, state) / 10000).toLocaleString("ko-KR")}만`;
+    if (o && price)
+      price.textContent = `+${(amountOf(o) / 10000).toLocaleString("ko-KR")}만${o.max ? " /" + o.unit : ""}`;
   });
   document.querySelectorAll("[data-do^='area-']").forEach((el) => {
     el.classList.toggle("chosen", el.dataset.do === "area-" + state.area);
@@ -663,6 +692,9 @@ function summaryText(q) {
   const lines = [
     `[엉클디자인 by 집고치는삼촌 견적서]`,
     `현장: ${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)}`,
+    `지역: ${(regions.find((r) => r.key === m.region) || regions[0]).label}${
+      m.region === "other" ? " (지방 출장·경비 포함)" : " (출장경비 무료)"
+    }`,
     `조건: 방 ${m.rooms}개 / 욕실 ${m.baths}개 · ${styles[state.style]} 스타일`,
     `합계금액(VAT별도): ${q.korean} / ₩${num(q.total)}`,
     `예상 공사 기간: ${q.duration.label} · ${q.warranty.label}`,
@@ -674,6 +706,13 @@ function summaryText(q) {
     lines.push("", "[추가 공정]");
     q.extraRows.forEach((e) => lines.push(`- ${e.label}: ${won(e.amount)}`));
   }
+  if (q.furnitureRows.length) {
+    lines.push("", "[맞춤 가구]");
+    q.furnitureRows.forEach((f) =>
+      lines.push(`- ${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}: ${won(f.amount)}`),
+    );
+  }
+  sheetNotes(q).forEach((n) => lines.push(n));
   lines.push(
     "",
     "※ 실제 시공 견적서의 14개 공정·단가 기준 예상 견적이며, 정확한 금액은 방문 실측 후 확정됩니다.",
@@ -691,6 +730,18 @@ const tableHead = () => `<thead><tr>
 <th class="c-amt">금 액<em>PRICE</em></th>
 <th class="c-rem">비고<em>REM.</em></th></tr></thead>`;
 
+function sheetNotes(q) {
+  const m = q.meta;
+  const out = [];
+  if (m.extras.includes("insulation"))
+    out.push(
+      "※ 발코니 확장 시 확장구조변경 행위허가·입주민 동의서·관리사무소 엘리베이터 사용료는 별도 실비입니다.",
+    );
+  if (m.region === "other")
+    out.push("※ 지방 출장·숙박 경비는 지역·현장 여건에 따라 실비로 조정됩니다.");
+  return out;
+}
+
 function sheetHTML(q) {
   const m = q.meta;
   const dateStr = new Date().toLocaleDateString("ko-KR", {
@@ -706,7 +757,7 @@ function sheetHTML(q) {
 <div class="qs-info">
 <div class="qs-date">${dateStr}</div>
 <div class="qs-site">${m.building} ${m.area}평 (${m.m2}㎡)</div>
-<div class="qs-line">현장명 : ${m.building} ${m.area}평 · ${m.grade} · ${scopeLabel(m.scope)}</div>
+<div class="qs-line">현장명 : ${m.building} ${m.area}평 · ${m.grade} · ${scopeLabel(m.scope)} · ${(regions.find((r) => r.key === m.region) || regions[0]).label}</div>
 <div class="qs-line">조건 : 방 ${m.rooms}개 · 욕실 ${m.baths}개 · ${styles[state.style]} 스타일</div>
 <p class="qs-say">하기와 같이 견적 제출 드립니다.</p>
 </div>
@@ -740,7 +791,7 @@ ${tableHead()}
 ${g.lines
         .map(
           (l) =>
-            `<tr><td class="l">${esc(l.name)}</td><td class="l spec">${esc(l.spec)}</td><td class="c">${num1(l.qty)}</td><td class="c">${esc(l.unit)}</td><td class="r">${num(l.price)}</td><td class="r">${num(l.amount)}</td><td class="rem">${esc(l.note)}</td></tr>`,
+            `<tr${l.info ? ' class="qs-info"' : ""}><td class="l">${esc(l.name)}</td><td class="l spec">${esc(l.spec)}</td><td class="c">${l.info ? "" : num1(l.qty)}</td><td class="c">${esc(l.unit)}</td><td class="r">${l.info ? "" : num(l.price)}</td><td class="r">${l.info ? "별도 실비" : num(l.amount)}</td><td class="rem">${esc(l.note)}</td></tr>`,
         )
         .join("")}
 <tr class="qs-sub"><td colspan="5" class="c">계</td><td class="r">${num(g.amount)}</td><td class="rem"></td></tr>
@@ -752,6 +803,7 @@ ${g.lines
 <div><span>무상 A/S 보증</span><strong>${q.warranty.label}</strong><small>${q.warranty.detail}</small></div>
 </div>
 <p class="qs-foot">※ 본 견적은 VAT 별도 금액이며, 실제 시공 견적서의 14개 공정·단가를 기준으로 산출한 예상치입니다.<br>
+${sheetNotes(q).map((n) => n + "<br>").join("")}
 철거 범위·단열·배관·샷시 상태에 따른 추가 공정은 현장 실측 후 확정됩니다.<br>
 엉클디자인 by 집고치는삼촌 · 부산시 동래구 명안로 71번길 3 1F · 0507-1357-1254</p>
 </div>`;
@@ -815,7 +867,11 @@ function saveQuotePng() {
   ctx.fillText(dateStr, PAD, y + 10);
   font(15, "500");
   ctx.fillStyle = "#5a5a66";
-  ctx.fillText(`${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)}`, PAD, y + 44);
+  ctx.fillText(
+    `${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)} · ${(regions.find((r) => r.key === m.region) || regions[0]).label}`,
+    PAD,
+    y + 44,
+  );
   ctx.fillText(`방 ${m.rooms}개 · 욕실 ${m.baths}개 · ${styles[state.style]} 스타일`, PAD, y + 72);
 
   const boxX = PAD + TW * 0.56;
@@ -948,7 +1004,11 @@ function saveQuotePng() {
     ctx.fillText(`${g.no}. ${g.label}`, PAD + 10, y + PROC / 2);
     y += PROC;
     g.lines.forEach((l) => {
-      gridRow([l.name, l.spec, num1(l.qty), l.unit, num(l.price), num(l.amount), l.note]);
+      gridRow(
+        l.info
+          ? [l.name, l.spec, "", l.unit, "", "별도 실비", l.note]
+          : [l.name, l.spec, num1(l.qty), l.unit, num(l.price), num(l.amount), l.note],
+      );
     });
     gridRow(["계", "", "", "", "", num(g.amount), ""], "#e2efd3");
     y += 16;
@@ -1105,6 +1165,167 @@ function project() {
     };
 }
 
+// ── 관리자 페이지 (Cloudflare Worker + KV 실시간 단가) ──────────────────
+const WORKER = "https://uncle-design-ai.bbangchae.workers.dev";
+let adminPass = "";
+
+async function readRemoteConfig() {
+  try {
+    const res = await fetch(WORKER + "/config", { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.config || null;
+  } catch {
+    return null;
+  }
+}
+
+async function postJSON(path, body) {
+  try {
+    const res = await fetch(WORKER + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => null);
+    return data || { ok: false, error: "서버 응답을 읽지 못했습니다." };
+  } catch {
+    return { ok: false, error: "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요." };
+  }
+}
+
+function adminLogin(message = "") {
+  show(
+    "관리자 로그인",
+    `<div class="adminPanel"><p class="adminSub">단가·설정을 바꾸려면 관리자 비밀번호를 입력하세요.</p>
+<form id="adminLoginForm">
+<label class="adm"><span>비밀번호</span><input type="password" id="adminPw" inputmode="numeric" autocomplete="current-password" required><em></em></label>
+<button class="dark action wide" type="submit">들어가기</button>
+</form><p class="adminMsg" id="adminMsg">${esc(message)}</p></div>`,
+  );
+  $("#adminLoginForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const pw = $("#adminPw").value.trim();
+    if (!pw) return;
+    const res = await postJSON("/config", { password: pw, verify: true });
+    if (res?.ok) {
+      adminPass = pw;
+      adminPanel();
+    } else {
+      $("#adminMsg").textContent =
+        res?.status === 401 || res?.error === "비밀번호가 올바르지 않습니다."
+          ? "비밀번호가 맞지 않습니다."
+          : res?.error || "비밀번호가 맞지 않습니다.";
+    }
+  };
+}
+
+const admField = (label, key, value, unit = "만원") =>
+  `<label class="adm"><span>${label}</span><input type="number" min="0" step="1" data-k="${key}" value="${value}"><em>${unit}</em></label>`;
+
+function adminPanel(message = "") {
+  const c = getConfig();
+  const man = (v) => Math.round(Number(v || 0) / 10000);
+  show(
+    "관리자 · 단가 설정",
+    `<div class="adminPanel">
+<p class="adminSub">저장하면 이 사이트를 보는 모든 고객 화면에 바로 반영됩니다.</p>
+<form id="adminCfg">
+<fieldset><legend>등급별 평당 단가</legend>
+${admField("실속형", "grade-실속형", c.gradeRates["실속형"])}
+${admField("표준형", "grade-표준형", c.gradeRates["표준형"])}
+${admField("고급형", "grade-고급형", c.gradeRates["고급형"])}
+</fieldset>
+<fieldset><legend>추가 공정 기준비</legend>
+${admField("확장·단열", "extra-insulation", man(c.extraBase.insulation))}
+${admField("KCC 샷시", "extra-sash", man(c.extraBase.sash))}
+${admField("시스템에어컨", "extra-aircon", man(c.extraBase.aircon))}
+${admField("실링팬 (대당)", "extra-fan", man(c.extraBase.fan))}
+${admField("현관 3연동 중문", "extra-door", man(c.extraBase.door))}
+</fieldset>
+<fieldset><legend>맞춤 가구 옵션</legend>
+${admField("독립식 아일랜드", "furn-island", man(c.furniture.island))}
+${admField("붙박이장 (조당)", "furn-wardrobe", man(c.furniture.wardrobe))}
+${admField("냉장고장", "furn-fridge", man(c.furniture.fridge))}
+${admField("현관장", "furn-entry", man(c.furniture.entry))}
+</fieldset>
+<fieldset><legend>기타</legend>
+${admField("공과잡비 (평당)", "overhead-full", man(c.overhead.full))}
+${admField("타지역 출장·경비", "travel", man(c.travel))}
+<label class="adm wide"><span>A/S 보증 문구</span><input type="text" maxlength="80" data-k="warranty" value="${esc(c.warranty)}"><em></em></label>
+</fieldset>
+<div class="admBtns"><button class="dark action" type="submit">저장</button><button type="button" data-do="admin-pw">비밀번호 변경</button></div>
+<p class="adminMsg" id="adminMsg">${esc(message)}</p>
+</form></div>`,
+  );
+  $("#adminCfg").onsubmit = async (e) => {
+    e.preventDefault();
+    const val = (k) => Number($(`[data-k="${k}"]`).value) || 0;
+    const toWon = (k) => Math.round(val(k) * 10000);
+    const config = {
+      gradeRates: {
+        실속형: val("grade-실속형"),
+        표준형: val("grade-표준형"),
+        고급형: val("grade-고급형"),
+      },
+      extraBase: {
+        insulation: toWon("extra-insulation"),
+        sash: toWon("extra-sash"),
+        aircon: toWon("extra-aircon"),
+        fan: toWon("extra-fan"),
+        door: toWon("extra-door"),
+      },
+      furniture: {
+        island: toWon("furn-island"),
+        wardrobe: toWon("furn-wardrobe"),
+        fridge: toWon("furn-fridge"),
+        entry: toWon("furn-entry"),
+      },
+      overhead: { full: toWon("overhead-full"), partial: getConfig().overhead.partial },
+      travel: toWon("travel"),
+      warranty: $(`[data-k="warranty"]`).value.trim(),
+    };
+    const res = await postJSON("/config", { password: adminPass, config });
+    if (res?.ok && res.config) {
+      setConfig(res.config);
+      render();
+      adminPanel("저장했습니다. 새로고침하거나 다른 기기로 열어도 이 단가가 적용됩니다.");
+    } else if (res?.error === "비밀번호가 올바르지 않습니다.") {
+      adminPass = "";
+      adminLogin("로그인이 만료되었습니다. 비밀번호를 다시 입력해 주세요.");
+    } else {
+      $("#adminMsg").textContent = res?.error || "저장하지 못했습니다.";
+    }
+  };
+}
+
+function adminPassword() {
+  show(
+    "관리자 비밀번호 변경",
+    `<div class="adminPanel"><p class="adminSub">관리자 페이지에 들어올 때 쓰는 비밀번호입니다.</p>
+<form id="pwForm">
+<label class="adm"><span>새 비밀번호</span><input type="password" id="pwNew" minlength="4" maxlength="30" required><em></em></label>
+<label class="adm"><span>새 비밀번호 확인</span><input type="password" id="pwNew2" minlength="4" maxlength="30" required><em></em></label>
+<div class="admBtns"><button class="dark action" type="submit">변경 저장</button><button type="button" data-do="admin">돌아가기</button></div>
+<p class="adminMsg" id="pwMsg"></p>
+</form></div>`,
+  );
+  $("#pwForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const a = $("#pwNew").value;
+    const b = $("#pwNew2").value;
+    if (a.length < 4) return ($("#pwMsg").textContent = "4자 이상으로 정해 주세요.");
+    if (a !== b) return ($("#pwMsg").textContent = "두 번 입력한 비밀번호가 다릅니다.");
+    const res = await postJSON("/change-password", { currentPassword: adminPass, newPassword: a });
+    if (res?.ok) {
+      adminPass = a;
+      adminPanel("비밀번호를 변경했습니다. 다음부터는 새 비밀번호로 들어오세요.");
+    } else {
+      $("#pwMsg").textContent = res?.error || "변경하지 못했습니다.";
+    }
+  };
+}
+
 document.onclick = (e) => {
   const el = e.target.closest("[data-do]");
   if (!el) return;
@@ -1149,7 +1370,7 @@ document.onclick = (e) => {
   }
   if (action.startsWith("extra-")) {
     const key = action.slice(6);
-    const e = extras.find((x) => x.key === key);
+    const e = optionOf(key);
     const on = state.extras.includes(key);
     state.extras = on ? state.extras.filter((k) => k !== key) : [...state.extras, key];
     if (e?.max) state.counts = { ...state.counts, [key]: on ? 0 : 1 };
@@ -1157,10 +1378,14 @@ document.onclick = (e) => {
   }
   if (action.startsWith("count-")) {
     const [, key, dir] = action.match(/^count-(.+)-(up|down)$/) || [];
-    const e = extras.find((x) => x.key === key);
+    const e = optionOf(key);
     if (!e?.max) return;
     const next = countOf(e) + (dir === "up" ? 1 : -1);
     state.counts = { ...state.counts, [key]: Math.min(e.max, Math.max(1, next)) };
+    return render();
+  }
+  if (action.startsWith("region-")) {
+    state.region = action.slice(7) === "other" ? "other" : "busan";
     return render();
   }
   if (action.startsWith("room-")) {
@@ -1237,6 +1462,10 @@ document.onclick = (e) => {
       return saveQuotePng();
     case "copy-quote":
       return copyQuoteText();
+    case "admin":
+      return adminPass ? adminPanel() : adminLogin();
+    case "admin-pw":
+      return adminPassword();
     case "profile":
       return profile();
     case "logout":
@@ -1251,4 +1480,14 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && modal.open) modal.close();
 });
 
-render();
+async function init() {
+  render();
+  if (new URLSearchParams(location.search).get("admin") === "1") adminLogin();
+  const remote = await readRemoteConfig();
+  if (remote) {
+    setConfig(remote);
+    render();
+  }
+}
+
+init();
