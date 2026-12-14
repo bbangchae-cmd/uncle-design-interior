@@ -21,15 +21,7 @@ npm start
 
 ## GitHub 및 배포
 
-압축을 해제하고 프로젝트 루트에서 실행합니다. 원격 저장소는 비어 있는 저장소를 사용하고 아래 URL을 교체하세요.
-
-```sh
-git init -b main
-git add .
-git commit -m "집고치는삼촌 견적 시뮬레이터"
-git remote add origin https://github.com/OWNER/REPO.git
-git push -u origin main
-```
+[GitHub Pages 미리보기](https://bbangchae-cmd.github.io/uncle-design-interior/)는 main 브랜치에 푸시하면 GitHub Actions에서 테스트 후 배포합니다. Settings → Pages → Source는 GitHub Actions로 설정합니다. Pages 빌드에서는 VITE_GITHUB_PAGES=true를 사용하며 상담은 전화 또는 네이버 문의로 연결합니다. 서버에 상담 신청을 저장하려면 아래와 같이 Node.js로 배포하세요.
 
 GitHub 저장소를 Node 웹 서비스에 연결하고 빌드 명령을 `npm ci && npm run build`, 시작 명령을 `npm start`로 설정합니다. 서버는 호스팅 환경의 PORT를 사용하며 기본값은 5173입니다. DATA_DIR에 영구 디스크를 연결하고 단일 인스턴스로 운영하세요. GitHub Pages 등 정적 호스팅만 사용하면 상담 API가 동작하지 않습니다. 개발 서버는 외부에 공개하지 마세요.
 

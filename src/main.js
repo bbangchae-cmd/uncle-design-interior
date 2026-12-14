@@ -77,7 +77,7 @@ const contact = `<address class="contact"><strong>집고치는삼촌 (엉클디�
 function floorPlan() {
   if (plan) return plan;
   const layout = homes.find(([name]) => name === state.home)?.[2];
-  if (!layout) return "/plan.svg";
+  if (!layout) return "./plan.svg";
   const [left, right, depth, reverse] = layout;
   const bottom = state.area < 30 ? 228 : 256;
   const split = 292 - right;
@@ -139,7 +139,7 @@ const tones = [
   "brightness(.72) contrast(1.2)",
 ];
 const photo = (i, s = state.style) =>
-  `<img alt="${styles[s]} ${rooms[i]}" src="/${i ? "r" + i : alternate && !s ? 6 : s}.webp" style="filter:${i ? tones[s] : "none"} brightness(${state.selected.includes(3) ? 1 : 0.91});transform:scaleX(${alternate && s ? -1 : 1}) scale(${1 + Math.max(0, 40 - state.area) * 0.004 + (state.selected.includes(0) ? 0 : 0.025)})">`;
+  `<img alt="${styles[s]} ${rooms[i]}" src="./${i ? "r" + i : alternate && !s ? 6 : s}.webp" style="filter:${i ? tones[s] : "none"} brightness(${state.selected.includes(3) ? 1 : 0.91});transform:scaleX(${alternate && s ? -1 : 1}) scale(${1 + Math.max(0, 40 - state.area) * 0.004 + (state.selected.includes(0) ? 0 : 0.025)})">`;
 const info = () => esc(state.home) + " " + state.area + "평";
 const summary = () =>
   `${info()} · ${styles[state.style]} · ${state.selected.map((i) => extras[i]).join(", ") || "기본 구성"}`;
@@ -216,10 +216,10 @@ function render() {
     `<header>${B("home", "집고치는삼촌", "house", "brand")}<span>전국 시공 · 부산 중심</span><nav>${nav()}</nav>${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>
 <main><aside><h3><b>1</b> 평면도 선택 <em>${I("check")}</em></h3>
 ${B("search", "아파트 검색으로 찾기", "search", "wide")}<input hidden type=file accept="image/png,image/jpeg,image/webp">
-<div class="apt"><img src="/apt.webp"><div><strong>${esc(state.home)}</strong><p>${area}평 (${Math.round(area * 3.3058)}㎡) · ${plan ? "직접 등록" : "예시 도면"}</p></div>${B("search", "변경")}</div>
+<div class="apt"><img src="./apt.webp"><div><strong>${esc(state.home)}</strong><p>${area}평 (${Math.round(area * 3.3058)}㎡) · ${plan ? "직접 등록" : "예시 도면"}</p></div>${B("search", "변경")}</div>
 <button class="plan" data-do="plan"><img alt="평면도 확대" src="${floorPlan()}" style="transform:scale(${!plan && area < 34 ? 0.9 : 1})"></button>
 <div class="planInfo"><strong>${info()}</strong><br>${plan?"직접 올린 도면 · 구조는 상담 시 확인":"예시 구조 · 방 3개 · 거실 · 주방"}${B("upload","내 도면 직접 올리기","upload","active")}<small>JPG · PNG · WebP | 상담 시 별도 공유</small></div>
-<h3><b>2</b> 인테리어 스타일 선택</h3><div class="styles">${styles.map((name, i) => B("style" + i, `<img src="/${i}.webp">${name}${style === i ? "<em>" + I("check") + "</em>" : ""}`, "", style === i ? "chosen" : "")).join("")}</div>
+<h3><b>2</b> 인테리어 스타일 선택</h3><div class="styles">${styles.map((name, i) => B("style" + i, `<img src="./${i}.webp">${name}${style === i ? "<em>" + I("check") + "</em>" : ""}`, "", style === i ? "chosen" : "")).join("")}</div>
 <h3><b>3</b> 옵션 선택 <small>(고급형은 차액만 추가)</small></h3><div class="options">${extras
       .slice(0, 4)
       .map((name, i) =>
@@ -242,7 +242,7 @@ ${B("search", "아파트 검색으로 찾기", "search", "wide")}<input hidden t
       .map((name, i) =>
         i === style
           ? ""
-          : B("style" + i, `<img src="/${i}.webp"><span>${name} 스타일</span>`),
+          : B("style" + i, `<img src="./${i}.webp"><span>${name} 스타일</span>`),
       )
       .filter(Boolean)
       .slice(0, 3)
@@ -284,11 +284,12 @@ function edit(image) {
   );
   if (!image) {
     const search = () => {
-      $("#list").innerHTML = homes
+      const term = $("#query").value.trim();
+      const compact = term.replace(/\s/g, "");
+      const list = $("#list");
+      list.innerHTML = homes
         .map(([name, a, , sample], i) =>
-          name
-            .replaceAll(" ", "")
-            .includes($("#query").value.replaceAll(" ", ""))
+          (name + a + "평").replaceAll(" ", "").includes(compact)
             ? B(
                 "apt" + i,
                 name + (sample ? " · 예시 " : " · ") + a + "평",
@@ -298,7 +299,20 @@ function edit(image) {
             : "",
         )
         .join("");
+      const fields = $("form").elements;
+      if (!term) {
+        fields.home.value = state.home;
+        fields.area.value = state.area;
+        return;
+      }
+      const size = term.match(/(\d+)\s*평$/);
+      fields.home.value = term.replace(/\d+\s*평$/, "").trim();
+      fields.area.value = size?.[1] || "";
+      if (!list.childElementCount) {
+        list.textContent = "등록된 단지가 없습니다. 아래에서 단지명과 평형을 확인해 주세요. 기본 예시 도면이 표시됩니다.";
+      }
     };
+    $("#query").maxLength = 70;
     $("#query").oninput = search;
     search();
   }
@@ -319,6 +333,15 @@ function refresh() {
   render();
 }
 function consult() {
+  if (import.meta.env.VITE_GITHUB_PAGES === "true") {
+    return show(
+      "시공 상담 신청",
+      `${notice}<h4>${summary()}<br>${won(quote(state).total)}</h4>
+      <p>전화 또는 네이버 예약/문의로 신청해 주세요. 선택한 견적은 자동 전송되지 않으니 다운로드한 견적서를 상담 시 공유해 주세요.</p>
+      ${B("download", "상세 견적서 다운로드", "file-text", "action")}
+      <br>${contact}`,
+    );
+  }
   show(
     "시공 상담 신청",
     `${notice}${contact}<p>전국 시공 가능 · 주요 시공 지역 부산</p><h4>${summary()}<br>${won(quote(state).total)}</h4><form>성함<input required name="name" pattern=".*\\S.*" maxlength="40">휴대폰 번호<input required type="tel" name="phone" placeholder="010-1234-5678" pattern="01[016789]-?[0-9]{3,4}-?[0-9]{4}">시공 지역<input name="city" required pattern=".*\\S.*" maxlength="60" placeholder="부산 해운대구">상담 내용 (선택)<textarea name="message" maxlength="1000"></textarea><small>집고치는삼촌은 상담을 위해 입력 정보와 견적을 90일간 보관합니다. 동의를 거부하면 접수할 수 없습니다.</small><label><input required type="checkbox" name="agree">개인정보 수집 및 이용에 동의합니다.</label><button class="dark action">상담 신청하기</button><output></output></form>`,
@@ -384,7 +407,7 @@ ${options.map(([name,price])=>`<div>${name}<strong>+${won(price)}</strong></div>
   a.href = URL.createObjectURL(
     new Blob([doc], { type: "text/html;charset=utf-8" }),
   );
-  a.download = "집고치는삼촌_" + state.area + "평_견적서.html";
+  a.download = "집고치는삼촌_" + state.home.replace(/[^가-힣a-zA-Z0-9 -]/g, "_") + "_" + state.area + "평_견적서.html";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }

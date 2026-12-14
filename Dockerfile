@@ -4,7 +4,7 @@ COPY package*.json ./
 RUN npm ci
 COPY public public
 COPY src src
-COPY index.html ./
+COPY index.html vite.config.js ./
 RUN npm run build && npm prune --omit=dev
 
 FROM node:24-bookworm-slim
