@@ -365,3 +365,35 @@ test("손님용 6개 대표 공정 요약은 14개 공정 합계와 일치한다
     partial.total,
   );
 });
+
+test("관리자가 화면에서 고친 공정별 금액(overrides)이 합계·요약·세부 내역에 반영된다", () => {
+  const plain = quote(base);
+  const base1 = groupOf(plain, "demolition").amount;
+  const edited = quote({ ...base, overrides: { demolition: base1 + 1_000_000 } });
+  assert.equal(groupOf(edited, "demolition").amount, base1 + 1_000_000);
+  assert.equal(edited.total, plain.total + 1_000_000);
+  assert.equal(
+    summaryBreakdown(edited).reduce((sum, r) => sum + r.amount, 0),
+    edited.total,
+  );
+  const adjust = groupOf(edited, "demolition").lines.at(-1);
+  assert.equal(adjust.name, "관리자 금액 조정");
+  assert.equal(adjust.amount, 1_000_000);
+  // 조정을 지우거나 원래 금액으로 되돌리면 원래 견적과 같아진다
+  assert.equal(quote({ ...base, overrides: {} }).total, plain.total);
+  assert.equal(quote({ ...base, overrides: { demolition: base1 } }).total, plain.total);
+  // 0원으로 내리면 그 공정이 비고, 총액에서 빠진다
+  const zero = quote({ ...base, overrides: { demolition: 0 } });
+  assert.equal(groupOf(zero, "demolition").amount, 0);
+  assert.equal(zero.total, plain.total - base1);
+  // 부분 시공에서도 동일하게 동작한다
+  const partial = quote({ ...base, scope: "partial", processes: ["wallpaper", "flooring"] });
+  const wall = groupOf(partial, "wallpaper").amount;
+  const partialEdited = quote({
+    ...base,
+    scope: "partial",
+    processes: ["wallpaper", "flooring"],
+    overrides: { wallpaper: wall - 500_000 },
+  });
+  assert.equal(partialEdited.total, partial.total - 500_000);
+});
