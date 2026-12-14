@@ -15,6 +15,7 @@ import {
   extraAmount,
   furnitureAmount,
   WARRANTY,
+  summaryBreakdown,
 } from "../src/model.js";
 
 // 사이트 첫 화면 기본값: 아파트 30평 · 표준형 · 맞춤 가구 4종 포함
@@ -344,4 +345,23 @@ test("확장·단열을 고르면 철거·가설공사에 행위허가·관리�
   // 안내 줄은 합계에 영향이 없다
   const sum = groupOf(q, "demolition").lines.reduce((s, l) => s + l.amount, 0);
   assert.equal(sum, groupOf(q, "demolition").amount);
+});
+
+test("손님용 6개 대표 공정 요약은 14개 공정 합계와 일치한다", () => {
+  const full = quote(base);
+  const rows = summaryBreakdown(full);
+  assert.equal(rows.length, 6);
+  assert.equal(
+    rows.reduce((sum, r) => sum + r.amount, 0),
+    full.total,
+  );
+  assert.deepEqual(
+    rows.filter((r) => r.amount > 0).map((r) => r.label),
+    ["기초·철거", "도배·바닥", "주방·가구", "욕실·타일", "창호·도어·목공", "전기·조명·기타"],
+  );
+  const partial = quote({ ...base, scope: "partial", processes: ["wallpaper", "flooring"] });
+  assert.equal(
+    summaryBreakdown(partial).reduce((sum, r) => sum + r.amount, 0),
+    partial.total,
+  );
 });
