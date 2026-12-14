@@ -22,6 +22,14 @@ import {
   UserRound,
   Building2,
   Lock,
+  ArrowLeft,
+  ArrowRight,
+  SlidersHorizontal,
+  ClipboardList,
+  Wallet,
+  PaintRoller,
+  Ruler,
+  ListChecks,
 } from "lucide";
 import {
   buildings,
@@ -36,6 +44,7 @@ import {
   getConfig,
   setConfig,
   formatM2,
+  summaryBreakdown,
 } from "./model";
 
 const icons = {
@@ -59,6 +68,14 @@ const icons = {
   UserRound,
   Building2,
   Lock,
+  ArrowLeft,
+  ArrowRight,
+  SlidersHorizontal,
+  ClipboardList,
+  Wallet,
+  PaintRoller,
+  Ruler,
+  ListChecks,
 };
 const draw = () => createIcons({ icons });
 const $ = (s) => document.querySelector(s);
@@ -255,7 +272,7 @@ const keyMaterials = [
 const faq = [
   [
     "견적서의 14개 공정은 무엇인가요?",
-    "실제 시공 견적서와 같은 1.철거·가설 2.전기·조명 3.창호 4.도어 5.목공 6.필름 7.타일 8.욕실 9.도장 10.도배 11.바닥 12.가구 13.설비 14.공과잡비 구성입니다. 상세 견적서에서 공정별 자재 규격·수량·단가까지 확인할 수 있습니다.",
+    "실제 시공 견적서와 같은 1.철거·가설 2.전기·조명 3.창호 4.도어 5.목공 6.필름 7.타일 8.욕실 9.도장 10.도배 11.바닥 12.가구 13.설비 14.공과잡비 구성입니다. 웹에서는 대표 공정별 금액과 자재만 보여 드리고, 자재 규격·수량·단가까지 담은 상세 견적서는 방문 실측·상담 후 제공됩니다.",
   ],
   [
     "평당 금액에는 무엇이 포함되나요?",
@@ -347,6 +364,10 @@ let state = {
   counts: { fan: 1, wardrobe: 1 },
 };
 let room = 0;
+// 화면 모드: "survey" = 간편 설문 위저드(첫 진입 기본), "detail" = 기존 상세 견적 계산기
+let mode = "survey";
+// 설문 단계: 1~4 = 질문, 5 = 결과 화면
+let step = 1;
 
 const quoteData = () => quote(state);
 const scopeLabel = (scope = state.scope) =>
@@ -368,9 +389,21 @@ const metaLine = (m) => {
   return `${m.building} ${m.area}평 (${m.m2}㎡) · ${m.grade} · ${scopeLabel(m.scope)} · 방 ${m.rooms}개 / 욕실 ${m.baths}개 · ${region.label}`;
 };
 
+function modeTabsHTML() {
+  const tab = (key, label, sub) =>
+    `<button type="button" class="modeBtn${mode === key ? " on" : ""}" data-do="mode-${key}" role="tab" aria-selected="${mode === key}">
+<strong>${label}</strong><small>${sub}</small></button>`;
+  return `<div class="modeTabs" role="tablist" aria-label="견적 방식 선택">${tab(
+    "survey",
+    "간편 설문",
+    "4단계 · 1분 예상 견적",
+  )}${tab("detail", "상세 견적", "공정별 세밀 조정")}</div>`;
+}
+
 function headerHTML() {
   return `<header>${B("home", "집고치는삼촌", "house", "brand")}<span>부산 중심 · 전국 시공</span>
-<nav>${B("scroll-calc", "견적 계산기", "", "active")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
+${modeTabsHTML()}
+<nav>${B("scroll-calc", "견적 계산기", "", mode === "detail" ? "active" : "")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
 ${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>`;
 }
 
@@ -547,6 +580,8 @@ function badgeHTML(q) {
 </div>`;
 }
 
+const adminOn = () => !!adminPass;
+
 function estimateInner(q) {
   const m = q.meta;
   return `<section class="estCard"><h2>예상 견적</h2>
@@ -564,7 +599,21 @@ function estimateInner(q) {
 ${badgeHTML(q)}
 ${notice}
 ${sheetNotes(q).map((n) => `<p class="notice sub">${n}</p>`).join("")}
-<footer>${B("download", "상세 견적서 다운로드", "file-text", "dark action")}${B("consult", "방문실측 · 무료 상담", "headset", "action")}</footer></section>
+<footer>${
+    adminOn()
+      ? B("download", "상세 견적서 다운로드 (관리자 전용)", "file-text", "dark action")
+      : B("consult", "방문실측 · 무료 상담 신청", "headset", "dark action")
+  }${B(
+    adminOn() ? "consult" : "mode-survey",
+    adminOn() ? "방문실측 · 무료 상담" : "간편 설문으로 보기",
+    adminOn() ? "headset" : "clipboard-list",
+    "action",
+  )}</footer>
+<p class="adminOnlyNote${adminOn() ? " on" : ""}">${
+    adminOn()
+      ? "관리자 로그인 상태입니다. 14개 공정 상세 견적서(집계표·세부 내역서)를 PDF/PNG로 열 수 있습니다."
+      : `※ 상세 공정별 세부 내역서(PDF)는 방문 실측·상담 후 제공됩니다.`
+  }</p></section>
 <section class="matCard"><h3>적용 자재 사양 <small>${m.grade} · ${styles[state.style]}</small></h3>
 ${materialsFor(m.gradeIndex, state.style)
   .map(
@@ -583,20 +632,205 @@ function footerHTML() {
   return `<section class="faq"><h2>자주 묻는 질문</h2>${faq
     .map(([q, a]) => `<details name="faq"><summary>${q}</summary><p>${a}</p></details>`)
     .join("")}</section>
-<footer class="company">${contact}<button type="button" class="adminLink" data-do="admin">${I("lock")}관리자</button></footer>`;
+<footer class="company">${contact}<button type="button" class="adminLink${adminOn() ? " on" : ""}" data-do="admin">${I("lock")}${adminOn() ? "관리자 (로그인됨)" : "관리자"}</button></footer>`;
 }
 
 function barHTML(q) {
   return `<button type="button" class="barTotal" data-do="scroll-estimate"><small>합계금액 (VAT별도)</small><strong>${won(q.total)}</strong></button>${B("consult", "방문실측 · 무료 상담", "", "dark")}`;
 }
 
+// ── 간편 설문 모드 (4단계 위저드 → 결과) ─────────────────────────────
+const svTitles = [
+  ["어디에 있는 어떤 집인가요?", "시공 지역과 주거 형태부터 알려 주세요."],
+  ["평수와 방·욕실 개수는요?", "대략적인 평수면 충분합니다. ㎡도 함께 보여 드려요."],
+  ["시공 범위와 스타일은요?", "전체 올수리인지 부분 시공인지, 자재 등급과 분위기를 골라 주세요."],
+  ["추가로 챙길 옵션이 있나요?", "확장·샷시·에어컨과 맞춤 가구까지 지금 반영됩니다."],
+];
+// 설문 3단계 부분 시공에서 고를 수 있는 공정 (나머지는 상세 견적에서)
+const svProcKeys = ["wallpaper", "flooring", "furniture", "bath", "film", "electric"];
+
+function svCard(action, title, sub, on) {
+  return `<button type="button" class="svCard${on ? " on" : ""}" data-do="${action}" aria-pressed="${on}">
+<strong>${title}</strong><small>${sub}</small>${on ? `<em class="svTick">${I("check")}</em>` : ""}</button>`;
+}
+
+function svStep1() {
+  return `<div class="svQ"><div class="svLabel">시공 지역</div>
+<div class="svChoices two">${regions
+    .map((r) =>
+      svCard(
+        "region-" + r.key,
+        r.label,
+        r.key === "busan" ? "부산·양산 · 출장 실측비 무료" : "경남·경북 등 · 출장·숙박 경비 반영",
+        state.region === r.key,
+      ),
+    )
+    .join("")}</div></div>
+<div class="svQ"><div class="svLabel">주거 형태</div>
+<div class="svChoices three">${buildings
+    .map((b, i) => svCard("building-" + i, b.key, b.note, state.building === b.key))
+    .join("")}</div></div>`;
+}
+
+function svStep2() {
+  const rooms = [1, 2, 3, 4, 5]
+    .map(
+      (n) =>
+        `<button type="button" class="svPill${state.rooms === n ? " on" : ""}" data-do="rooms-${n}" aria-pressed="${state.rooms === n}">${n}개</button>`,
+    )
+    .join("");
+  const baths = [1, 2, 3]
+    .map(
+      (n) =>
+        `<button type="button" class="svPill${state.baths === n ? " on" : ""}" data-do="baths-${n}" aria-pressed="${state.baths === n}">${n}개</button>`,
+    )
+    .join("");
+  return `<div class="svQ"><div class="svLabel">평수 <output id="svAreaOut">${state.area}평 / ${formatM2(state.area)}㎡</output></div>
+<div class="quick svQuick">${[24, 30, 34, 39, 45]
+    .map((n) => B("area-" + n, n + "평", "", state.area === n ? "chosen" : ""))
+    .join("")}</div>
+<div class="areaRow"><input type="range" id="areaRange" min="8" max="80" step="1" value="${state.area}" aria-label="평수"><span class="areaNum"><input type="number" id="areaNum" min="8" max="80" step="1" value="${state.area}" inputmode="numeric" aria-label="평수 직접 입력">평</span></div>
+<small class="svHelp">㎡ 환산 <b class="plain" id="m2Out">${formatM2(state.area)}</b>㎡ · 세대 전용면적 기준이며, 정확한 면적은 실측에서 확인합니다.</small></div>
+<div class="svQ"><div class="svLabel">방 개수</div><div class="svPills">${rooms}</div></div>
+<div class="svQ"><div class="svLabel">욕실 개수 <small>욕실·도어 견적이 함께 늘어납니다</small></div><div class="svPills">${baths}</div></div>`;
+}
+
+function svStep3() {
+  const partial =
+    state.scope === "partial"
+      ? `<div class="svProcs">${processes
+          .filter((p) => svProcKeys.includes(p.key))
+          .map(
+            (p) =>
+              `<button type="button" class="svProc${state.processes.includes(p.key) ? " on" : ""}" data-do="proc-${p.key}" aria-pressed="${state.processes.includes(p.key)}">${I("check")}${p.label}</button>`,
+          )
+          .join("")}</div>
+<small class="svHelp">선택한 공정만 계산하며, 기본 철거·보양과 공과잡비 최소분이 함께 포함됩니다.</small>`
+      : `<small class="svHelp">철거·가설부터 공과잡비까지 14개 공정 전체를 포함합니다.</small>`;
+  return `<div class="svQ"><div class="svLabel">시공 범위</div>
+<div class="svChoices two">${svCard("scope-full", "전체 올수리", "14개 공정 전체 · 평당 단가 기준", state.scope === "full")}${svCard(
+    "scope-partial",
+    "부분 시공",
+    "필요한 공정만 골라서 계산",
+    state.scope === "partial",
+  )}</div>${partial}</div>
+<div class="svQ"><div class="svLabel">자재 등급</div>
+<div class="svGrades">${grades
+    .map(
+      (g, i) => `<button type="button" class="svGrade${state.grade === g.key ? " on" : ""}" data-do="grade-${i}" aria-pressed="${state.grade === g.key}">
+${g.featured ? '<em class="svBadge">추천</em>' : ""}<strong>${g.key}</strong><span class="svRate">평당 ${getConfig().gradeRates[g.key] ?? g.rate}만 원</span><small>${g.tag}</small></button>`,
+    )
+    .join("")}</div></div>
+<div class="svQ"><div class="svLabel">스타일 <small>사진을 눌러 선택</small></div>
+<div class="svStyles">${styles
+    .map(
+      (name, i) => `<button type="button" class="svStyle${state.style === i ? " on" : ""}" data-do="style-${i}" aria-pressed="${state.style === i}">
+<img alt="${name} 스타일 예시" src="./${i}.webp" loading="lazy"><span>${name}</span>${state.style === i ? `<em class="svTick">${I("check")}</em>` : ""}</button>`,
+    )
+    .join("")}</div></div>`;
+}
+
+function svStep4() {
+  return `<div class="svQ"><div class="svLabel">추가 공정 <small>선택하면 바로 반영</small></div>
+<div class="extras">${extras.map(extraRow).join("")}</div></div>
+<div class="svQ"><div class="svLabel">맞춤 가구 <small>실제 견적서 12. 가구공사 단가</small></div>
+<div class="extras">${furnitureOptions.map(extraRow).join("")}</div></div>`;
+}
+
+function svProgress(stepNo) {
+  return `<div class="svSteps">${[1, 2, 3, 4]
+    .map(
+      (n) =>
+        `<span class="${n === stepNo ? "on" : n < stepNo ? "done" : ""}">${n < stepNo ? I("check") : n}</span>`,
+    )
+    .join("")}</div>`;
+}
+
+function surveyHTML() {
+  if (step >= 5) return svResultHTML();
+  const [title, sub] = svTitles[step - 1];
+  const body = [svStep1, svStep2, svStep3, svStep4][step - 1]();
+  return `<section class="survey" id="survey">
+<div class="svHead"><div class="svProgress"><div class="svProgBar"><i style="width:${Math.round((step / 4) * 100)}%"></i></div><span>${step}단계 / 4단계</span></div>${svProgress(step)}</div>
+<h2 class="svTitle">${title}</h2>
+<p class="svSub">${sub}</p>
+<div class="svBody">${body}</div>
+<div class="svFoot">${step > 1 ? B("sv-prev", "이전", "arrow-left", "svPrev") : "<span></span>"}
+<small class="svHelp">${step < 4 ? "고른 조건은 상세 견적 모드와 실시간으로 공유됩니다." : "실링팬 대수·붙박이장 조 수는 상세 견적 모드에서 더 조절할 수 있습니다."}</small>
+${step < 4 ? B("sv-next", "다음 단계", "arrow-right", "dark svNext") : B("sv-result", "예상 견적 보기", "arrow-right", "dark svNext")}</div>
+</section>`;
+}
+
+function svChipsHTML(m) {
+  const picked = m.processes
+    .map((k) => processes.find((p) => p.key === k)?.label)
+    .filter(Boolean);
+  const chips = [
+    (regions.find((r) => r.key === m.region) || regions[0]).label,
+    m.building,
+    `${m.area}평 (${m.m2}㎡)`,
+    `방 ${m.rooms}개 · 욕실 ${m.baths}개`,
+    m.grade,
+    styles[state.style],
+    scopeLabel(m.scope) + (picked.length ? ` · ${picked.join("·")}` : ""),
+  ];
+  return `<div class="svChips">${chips.map((c) => `<span>${esc(c)}</span>`).join("")}</div>`;
+}
+
+function svResultHTML() {
+  const q = quoteData();
+  const m = q.meta;
+  const buckets = summaryBreakdown(q);
+  const top = Math.max(...buckets.map((b) => b.amount), 1);
+  const picked = [
+    ...q.extraRows.map((e) => `${e.label}${e.unit ? ` ${e.count}${e.unit}` : ""}`),
+    ...q.furnitureRows.map((f) => `${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}`),
+  ];
+  return `<section class="survey svResult" id="survey">
+<div class="svHead"><div><div class="svKicker">간편 설문 결과</div><h2 class="svTitle">${m.building} ${m.area}평, 예상 견적이 나왔습니다</h2></div>
+<div class="svStepBadge">결과</div></div>
+${svChipsHTML(m)}
+${picked.length ? `<p class="svExtras">추가 선택 · ${picked.map(esc).join(" / ")}</p>` : ""}
+<div class="svHero">
+<div class="svHeroMain"><span class="svKicker">대표 인테리어 예상 총액</span><strong>${won(q.total)}</strong><small>VAT 별도 · ${q.korean}</small></div>
+${badgeHTML(q)}
+</div>
+<div class="svCols">
+<div class="svPanel"><h3>${I("wallet")}대표 공정별 요약 비용</h3>
+<div class="svBuckets">${buckets
+    .filter((b) => b.amount > 0)
+    .map(
+      (b) => `<div class="svBucket"><div class="svBucketTop"><span>${b.label}</span><strong>${won(b.amount)}</strong></div>
+<div class="svBarLine"><i style="width:${Math.max(3, Math.round((b.amount / top) * 100))}%"></i></div><small>${b.note}</small></div>`,
+    )
+    .join("")}</div>
+<div class="svBucketTotal"><span>합계금액 (VAT별도)</span><strong>${won(q.total)}</strong></div></div>
+<div class="svPanel"><h3>${I("paint-roller")}주요 사용 자재</h3>
+<div class="svMats">${materialsFor(m.gradeIndex, state.style)
+    .map(
+      ([key, value], i) =>
+        `<div class="svMat"><span class="sample s${i}"></span><strong>${key}</strong><span>${value}</span></div>`,
+    )
+    .join("")}</div>
+<p class="svNote">표시된 자재는 ${m.grade} 기준 예시이며, 상담에서 색상·모델을 확정합니다.</p></div>
+</div>
+<p class="notice svNotice">※ 상세 공정별 세부 견적서는 현장 방문 실측 및 전문 상담 후 제공됩니다.</p>
+<div class="svCtas">${B("consult", "원클릭 방문실측 상담 신청", "headset", "dark action")}${B("mode-detail", "상세 견적 모드로 미세 조정", "sliders-horizontal", "action")}</div>
+<p class="svRestart">${B("sv-restart", "설문 다시 하기")}</p>
+${galleryHTML()}
+</section>`;
+}
+
 function render() {
   const q = quoteData();
+  const survey = mode === "survey";
   $("#app").innerHTML =
     headerHTML() +
-    `<main>${asideHTML()}${simHTML()}${estimateHTML(q)}</main>` +
+    `<main class="${survey ? "surveyMain" : ""}">${
+      survey ? surveyHTML() : asideHTML() + simHTML() + estimateHTML(q)
+    }</main>` +
     footerHTML() +
-    `<div class="bar" id="bar">${barHTML(q)}</div>`;
+    (survey ? "" : `<div class="bar" id="bar">${barHTML(q)}</div>`);
   draw();
   bindArea();
   bindSheet();
@@ -608,6 +842,8 @@ function paint() {
   if (out) out.textContent = `${state.area}평 / ${q.meta.m2}㎡`;
   const m2 = $("#m2Out");
   if (m2) m2.textContent = q.meta.m2;
+  const svOut = $("#svAreaOut");
+  if (svOut) svOut.textContent = `${state.area}평 / ${q.meta.m2}㎡`;
   const simMeta = $("#simMeta");
   if (simMeta)
     simMeta.textContent = `${metaLine(q.meta)} 조건에 맞춘 스타일 무드입니다. 마감재는 상담 시 확정합니다.`;
@@ -691,8 +927,10 @@ function summaryText(q) {
     `합계금액(VAT별도): ${q.korean} / ₩${num(q.total)}`,
     `예상 공사 기간: ${q.duration.label} · ${q.warranty.label}`,
     ``,
-    `[공정별 집계]`,
-    ...q.activeGroups.map((g) => `${g.no}. ${g.label}: ${won(g.amount)}`),
+    `[대표 공정별 요약]`,
+    ...summaryBreakdown(q)
+      .filter((b) => b.amount > 0)
+      .map((b) => `${b.label}: ${won(b.amount)}`),
   ];
   if (q.extraRows.length) {
     lines.push("", "[추가 공정]");
@@ -1054,7 +1292,7 @@ function consult() {
 <a class="btn dark" href="tel:050713571254">전화 상담 0507-1357-1254</a>
 <a class="btn" href="${NABER_FORM}" target="_blank" rel="noopener noreferrer">네이버 예약 폼 열기</a>
 </div>
-${B("download", "상세 견적서 먼저 저장", "file-text", "wide")}
+${adminOn() ? B("download", "상세 견적서 먼저 열기 (관리자 전용)", "file-text", "wide") : `<p class="adminOnlyNote">※ 상세 공정별 세부 내역서(PDF)는 방문 실측·상담 후 제공됩니다.</p>`}
 ${contact}
 </div>`,
   );
@@ -1092,10 +1330,11 @@ function menu() {
   show(
     "집고치는삼촌",
     '<div class="stack">' +
-      B("scroll-calc", "견적 계산기") +
+      B("mode-survey", "간편 설문 견적") +
+      B("scroll-calc", "상세 견적 계산기") +
       B("scroll-cases", "시공 사례") +
       B("consult", "상담 신청") +
-      B("download", "상세 견적서") +
+      (adminOn() ? B("download", "상세 견적서 (관리자 전용)") : "") +
       B("save", "내 프로젝트") +
       B("profile", "로그인 / 별명") +
       "</div>" +
@@ -1194,6 +1433,7 @@ function adminLogin(message = "") {
     const res = await postJSON("/config", { password: pw, verify: true });
     if (res?.ok) {
       adminPass = pw;
+      render();
       adminPanel();
     } else {
       $("#adminMsg").textContent =
@@ -1238,7 +1478,11 @@ ${admField("공과잡비 (평당)", "overhead-full", man(c.overhead.full))}
 ${admField("타지역 출장·경비", "travel", man(c.travel))}
 <label class="adm wide"><span>A/S 보증 문구</span><input type="text" maxlength="80" data-k="warranty" value="${esc(c.warranty)}"><em></em></label>
 </fieldset>
-<div class="admBtns"><button class="dark action" type="submit">저장</button><button type="button" data-do="admin-pw">비밀번호 변경</button></div>
+<fieldset class="adminSheetBox"><legend>상세 견적서 (관리자 전용)</legend>
+<p class="adminSub">지금 고객 화면에 보이는 조건 그대로 14개 공정 집계표·세부 내역서를 열어 <strong>PDF 인쇄 / PNG 저장 / 카톡 복사</strong>할 수 있습니다. 관리자 로그인 상태에서만 열립니다.</p>
+${B("admin-sheet", "현재 조건 상세 견적서 (14개 공정 PDF/PNG) 열기", "file-text", "dark action")}
+</fieldset>
+<div class="admBtns"><button class="dark action" type="submit">저장</button><button type="button" data-do="admin-pw">비밀번호 변경</button><button type="button" data-do="admin-logout">로그아웃</button></div>
 <p class="adminMsg" id="adminMsg">${esc(message)}</p>
 </form></div>`,
   );
@@ -1382,11 +1626,47 @@ document.onclick = (e) => {
     case "home":
       modal.close();
       return window.scrollTo({ top: 0, behavior: "smooth" });
+    case "mode-survey":
+      modal.close();
+      mode = "survey";
+      render();
+      return window.scrollTo({ top: 0, behavior: "smooth" });
+    case "mode-detail":
+      modal.close();
+      mode = "detail";
+      render();
+      return $("#calc")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    case "sv-next": {
+      step = Math.min(4, step + 1);
+      render();
+      const el = $("#survey");
+      return el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    case "sv-prev":
+      step = Math.max(1, step - 1);
+      render();
+      return $("#survey")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    case "sv-result":
+      step = 5;
+      render();
+      return window.scrollTo({ top: 0, behavior: "smooth" });
+    case "sv-restart":
+      step = 1;
+      render();
+      return window.scrollTo({ top: 0, behavior: "smooth" });
     case "scroll-calc":
       modal.close();
+      if (mode !== "detail") {
+        mode = "detail";
+        render();
+      }
       return $("#calc")?.scrollIntoView({ behavior: "smooth", block: "start" });
     case "scroll-cases":
       modal.close();
+      if (!$("#cases")) {
+        mode = "detail";
+        render();
+      }
       return $("#cases")?.scrollIntoView({ behavior: "smooth", block: "start" });
     case "scroll-estimate":
       return $("#estimate")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1439,7 +1719,15 @@ document.onclick = (e) => {
     case "consult":
       return consult();
     case "download":
+      if (!adminOn())
+        return adminLogin("상세 견적서(14개 공정)는 대표님 로그인 후 열 수 있습니다.");
       return download();
+    case "admin-sheet":
+      return adminOn() ? download() : adminLogin();
+    case "admin-logout":
+      adminPass = "";
+      render();
+      return adminLogin("관리자 로그아웃했습니다. 상세 견적서는 다시 로그인해야 열립니다.");
     case "print-quote":
       return window.print();
     case "save-png":

@@ -1077,3 +1077,168 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .adminPanel .admBtns{display:grid;grid-template-columns:1fr 1fr;gap:.4em;margin-top:.2em}
 .adminMsg{margin:0;min-height:1.2em;font-size:.86em;color:#25206a;font-weight:700}
 .qs-info td{color:#55555f;font-style:italic;background:#fafafa}
+
+/* ═══════════ 상단 견적 모드 전환 (간편 설문 ↔ 상세 견적) ═══════════ */
+header nav{margin:0 0 0 auto;gap:.45vw;font-size:.98em}
+.modeTabs{display:flex;gap:3px;background:#f1f1f7;border:1px solid #e6e6ee;border-radius:13px;padding:4px;margin:0 auto;flex:none}
+.modeBtn{display:flex;flex-direction:column;align-items:flex-start;gap:0;border:0;background:none;padding:6px 14px;border-radius:10px;line-height:1.2;color:#5b5b6a;text-align:left;font-weight:700}
+.modeBtn strong{font-size:1em;font-weight:850;letter-spacing:-.03em;color:inherit}
+.modeBtn small{font-size:.72em;font-weight:600;color:#84848f;letter-spacing:-.01em}
+.modeBtn:hover{border:0;box-shadow:none;filter:none;background:#e9e9f4}
+.modeBtn.on{background:#25263b;color:#fff;box-shadow:0 2px 8px #1113}
+.modeBtn.on small{color:#c5c5dc}
+.modeBtn.on:hover{background:#25263b}
+.adminLink.on{color:#343373;font-weight:800}
+
+/* ═══════════ 간편 설문 모드 ═══════════ */
+main.surveyMain{display:block;max-width:1140px;margin:1.3vw auto;padding:0 .4vw}
+.survey{padding:clamp(18px,2.3vw,34px);border-radius:18px;background:#fff}
+.svHead{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px;flex-wrap:wrap}
+.svProgress{display:flex;flex-direction:column;gap:6px;min-width:180px;flex:1 1 200px;max-width:340px}
+.svProgBar{height:6px;background:#ececf3;border-radius:99px;overflow:hidden}
+.svProgBar i{display:block;height:100%;background:linear-gradient(90deg,#343373,#7b78c4);border-radius:99px;transition:width .32s ease}
+.svProgress>span{font-size:.84em;font-weight:800;color:#343373;letter-spacing:.01em}
+.svSteps{display:flex;gap:6px;flex:none}
+.svSteps span{width:27px;height:27px;border-radius:50%;display:grid;place-items:center;font-size:.8em;font-weight:800;background:#f4f4f8;color:#a0a0ad;border:1px solid #e6e6ee}
+.svSteps span.on{background:#25263b;color:#fff;border-color:#25263b}
+.svSteps span.done{background:#e9efe4;color:#41603a;border-color:#d3e0c8}
+.svSteps span svg{width:.95em;height:.95em;stroke-width:3}
+.svTitle{font-size:clamp(20px,2.1vw,29px);letter-spacing:-.05em;margin:0}
+.svSub{margin:.35em 0 1.2em;color:#6a6a76;font-size:.95em;word-break:keep-all}
+.svQ{margin:0 0 1.25em}
+.svQ:last-child{margin-bottom:0}
+.svLabel{display:flex;align-items:center;gap:.45em;font-size:.86em;font-weight:800;color:#3b3b45;margin-bottom:.55em;letter-spacing:-.02em}
+.svLabel output{margin-left:auto;font-weight:850;color:#25206a;font-size:1.05em}
+.svLabel small{font-weight:600;color:#8a8a96;font-size:.86em}
+.svHelp{display:block;margin-top:.5em;color:#7a7a86;font-size:.8em;line-height:1.5}
+.svChoices{display:grid;gap:10px}
+.svChoices.two{grid-template-columns:1fr 1fr}
+.svChoices.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.svCard{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:16px 16px 14px;border:1.5px solid #e6e6ee;border-radius:15px;background:#fff;text-align:left;font-size:1em;font-weight:600}
+.svCard strong{font-size:1.1em;font-weight:850;letter-spacing:-.03em;color:#22222a}
+.svCard small{font-size:.83em;color:#6a6a76;font-weight:600;line-height:1.4;word-break:keep-all}
+.svCard:hover{border-color:#b9b7d4}
+.svCard.on{border-color:#343373;background:#f7f7ff;box-shadow:0 0 0 1px #343373 inset}
+.svCard.on strong{color:#25206a}
+.svTick{position:absolute;top:9px;right:9px;display:grid;place-items:center;width:1.85em;height:1.85em;margin:0;border-radius:50%;background:#343373;color:#fff;font-size:.8em;font-style:normal}
+.svTick svg{width:.9em;height:.9em;stroke-width:3.2}
+.svPills{display:flex;gap:8px;flex-wrap:wrap}
+.svPill{flex:1 1 60px;min-width:60px;padding:12px 8px;border-radius:12px;font-size:1em;font-weight:800;border:1.5px solid #e6e6ee;color:#4a4a56}
+.svPill.on{border-color:#343373;background:#f0f0ff;color:#25206a;box-shadow:0 0 0 1px #343373 inset}
+.svQuick{display:flex;gap:6px;margin:.1em 0 .6em}
+.svQuick button{flex:1;font-size:.92em;padding:.6em .1em;border-radius:10px;font-weight:750}
+.svGrades{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.svGrade{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:15px 14px 13px;border:1.5px solid #e6e6ee;border-radius:15px;background:#fff;text-align:left;font-weight:600}
+.svGrade strong{font-size:1.08em;font-weight:850;color:#22222a}
+.svRate{font-size:.86em;font-weight:800;color:#25206a}
+.svGrade small{font-size:.8em;color:#6a6a76;line-height:1.4;word-break:keep-all;font-weight:500}
+.svGrade.on{border-color:#343373;background:#f7f7ff;box-shadow:0 0 0 1px #343373 inset}
+.svBadge{position:absolute;top:-9px;right:12px;width:auto;height:auto;margin:0;padding:.28em .68em;border-radius:99px;background:#25263b;color:#fff;font-size:.68em;font-style:normal;font-weight:800;display:block;place-items:initial;border-radius:99px}
+.svStyles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.svStyle{position:relative;display:flex;flex-direction:column;align-items:stretch;padding:0;overflow:hidden;border:1.5px solid #e6e6ee;border-radius:13px;background:#fff}
+.svStyle img{width:100%;aspect-ratio:1.62;object-fit:cover;display:block}
+.svStyle>span{padding:8px 10px;font-size:.86em;font-weight:750;text-align:left;color:#2f2f38}
+.svStyle.on{border-color:#343373;box-shadow:0 0 0 1px #343373 inset}
+.svStyle .svTick{top:7px;right:7px;font-size:.72em}
+.svProcs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:.15em 0 .3em}
+.svProc{display:flex;align-items:center;justify-content:center;gap:.3em;padding:.72em .4em;font-size:.9em;font-weight:750;border-radius:11px;border:1.5px solid #e6e6ee;color:#4a4a56}
+.svProc svg{width:1em;height:1em;stroke-width:3;opacity:0}
+.svProc.on{border-color:#343373;background:#f0f0ff;color:#25206a;box-shadow:0 0 0 1px #343373 inset}
+.svProc.on svg{opacity:1}
+.svFoot{display:flex;align-items:center;gap:12px;margin-top:1.5em;padding-top:1.1em;border-top:1px solid #f0f0f4;flex-wrap:wrap}
+.svFoot>.svHelp{flex:1 1 220px;margin:0;color:#7a7a86;font-size:.8em;line-height:1.45}
+.svPrev{padding:.85em 1.25em;font-weight:800;border-color:#dcdce8}
+.svNext{padding:.9em 1.7em;font-size:1.02em;font-weight:850;white-space:nowrap;box-shadow:0 4px 14px #25263b33}
+
+/* 설문 결과 */
+.svResult .svHead{align-items:flex-start}
+.svResult .svHead>div:first-child{flex:1 1 320px}
+.svKicker{display:block;font-size:.78em;font-weight:850;color:#6a6a76;letter-spacing:.02em;margin-bottom:.25em}
+.svStepBadge{flex:none;background:#eef1f7;color:#2f3d63;border-radius:99px;padding:.45em 1.05em;font-weight:850;font-size:.84em}
+.svChips{display:flex;flex-wrap:wrap;gap:6px;margin:.1em 0 1em}
+.svChips span{background:#f3f3f9;border:1px solid #e8e8f0;color:#3b3b45;border-radius:99px;padding:.35em .8em;font-size:.82em;font-weight:700;line-height:1.4}
+.svExtras{margin:-.35em 0 1em;font-size:.82em;color:#6a6a76;line-height:1.45}
+.svHero{display:flex;gap:18px;align-items:stretch;flex-wrap:wrap;background:linear-gradient(135deg,#24243a,#3f3c68);color:#fff;border-radius:17px;padding:clamp(16px,2vw,24px);margin-bottom:16px;box-shadow:0 10px 30px #25263b26}
+.svHeroMain{flex:1 1 280px;display:flex;flex-direction:column;gap:3px;justify-content:center}
+.svHeroMain .svKicker{color:#c3c3da}
+.svHeroMain strong{font-size:clamp(26px,3.1vw,40px);font-weight:850;letter-spacing:-.045em;line-height:1.1;color:#fff}
+.svHeroMain small{color:#d3d3e6;font-size:.84em;font-weight:600}
+.svHero .badges{flex:1 1 300px;align-self:center;margin:0}
+.svHero .badgeCard{background:#ffffff12;border-color:#ffffff2b}
+.svHero .badgeCard .badgeK{color:#c3c3da}
+.svHero .badgeCard strong{color:#fff}
+.svHero .badgeCard small{color:#c9c9dd}
+.svCols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.svPanel{display:block;border:1px solid #ececf2;border-radius:16px;padding:16px 18px;background:#fcfcfe;text-align:left}
+.svPanel h3{display:flex;align-items:center;gap:.4em;font-size:1em;margin:0 0 .8em;color:#25263b;letter-spacing:-.03em}
+.svPanel h3 svg{width:1.15em;height:1.15em;color:#343373}
+.svBuckets{display:flex;flex-direction:column;gap:11px}
+.svBucketTop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.9em;font-weight:750;color:#3b3b45}
+.svBucketTop strong{font-weight:850;white-space:nowrap;color:#22222a}
+.svBarLine{height:5px;background:#ececf4;border-radius:99px;margin:5px 0 3px;overflow:hidden}
+.svBarLine i{display:block;height:100%;background:linear-gradient(90deg,#4b4890,#9b98d8);border-radius:99px}
+.svBucket small{font-size:.74em;color:#8a8a96;font-weight:500}
+.svBucketTotal{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #e6e6ee;margin-top:13px;padding-top:11px;font-size:.88em;font-weight:800;color:#3b3b45}
+.svBucketTotal strong{font-size:1.16em;color:#25206a;font-weight:850}
+.svMats{display:flex;flex-direction:column}
+.svMat{display:flex;align-items:flex-start;gap:.5em;padding:.45em 0;border-bottom:1px solid #eee;font-size:.85em}
+.svMat:last-child{border-bottom:0}
+.svMat strong{min-width:3.6em;flex:none;font-weight:800;color:#22222a}
+.svMat>span:last-child{color:#4a4a56;line-height:1.42}
+.svMat .sample{width:1.7em;aspect-ratio:1;flex:none;margin-top:.1em}
+.svNote{margin-top:.6em;font-size:.76em;color:#7a7a86;line-height:1.45}
+.svNotice{margin:0 0 14px}
+.svCtas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.svCtas .action{width:100%;font-size:1.04em;font-weight:800}
+.svRestart{margin:.7em 0 0;text-align:center}
+.svRestart button{border:0;background:none;color:#8a8a96;font-size:.8em;font-weight:700;padding:.4em .8em}
+.svRestart button:hover{border:0;box-shadow:none;background:none;color:#343373}
+.adminOnlyNote{margin:.75em 0 0;font-size:.76em;color:#4a4a56;line-height:1.45;background:#f4f6fb;border-left:3px solid #9aa9c6;border-radius:7px;padding:8px 10px}
+.adminOnlyNote.on{background:#eef2f9;border-left-color:#4c679e;color:#2f3d63;font-weight:650}
+.adminSheetBox .adminSub{font-size:.84em;line-height:1.5;color:#55555f}
+.adminSheetBox .action{margin-top:.55em;font-size:1em}
+.adminPanel .admBtns{grid-template-columns:1fr 1fr 1fr}
+@media (max-width:1250px){
+  header nav{display:none}
+  .modeBtn{padding:5px 11px}
+}
+@media (max-width:900px){
+  .svCols{grid-template-columns:1fr}
+  .svStyles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .svGrades{grid-template-columns:1fr}
+  .svGrade{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:.4em}
+  .svGrade small{flex:1 1 100%}
+  .svChoices.three{grid-template-columns:1fr}
+}
+@media (max-width:740px){
+  header{gap:6px}
+  header .brand{flex:none}
+  .modeTabs{padding:3px;border-radius:11px;margin:0 auto}
+  .modeBtn{padding:4px 8px;border-radius:8px}
+  .modeBtn small{display:none}
+  .modeBtn strong{font-size:12px}
+  main.surveyMain{margin:10px 8px 28px;padding:0}
+  .survey{padding:16px 14px;border-radius:14px}
+  .svProgress{min-width:120px}
+  .svSteps span{width:23px;height:23px;font-size:11px}
+  .svTitle{font-size:20px}
+  .svSub{font-size:12.5px;margin-bottom:14px}
+  .svChoices.two{grid-template-columns:1fr}
+  .svCard{padding:13px}
+  .svCard strong{font-size:15px}
+  .svStyles{gap:8px}
+  .svPills{gap:6px}
+  .svPill{min-width:0;padding:10px 4px;font-size:13px}
+  .svProcs{grid-template-columns:1fr 1fr;gap:6px}
+  .svProc{font-size:12px;padding:.65em .3em}
+  .svFoot{gap:8px}
+  .svFoot>.svHelp{flex:1 1 100%;order:-1;font-size:11px}
+  .svPrev,.svNext{flex:1}
+  .svNext{flex:2}
+  .svHero{padding:16px;gap:12px}
+  .svHeroMain strong{font-size:27px}
+  .svHero .badges{grid-template-columns:1fr 1fr}
+  .svPanel{padding:14px}
+  .svCtas{grid-template-columns:1fr}
+  .svChips span{font-size:11px;padding:.3em .65em}
+}

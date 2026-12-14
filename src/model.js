@@ -1302,3 +1302,30 @@ export function quote(input = {}) {
     meta: summary,
   };
 }
+
+/**
+ * 일반 손님 화면용 요약 견적: 14개 공정을 6개 큰 분류로 묶습니다.
+ * 품목·규격·수량·단가가 담긴 14개 공정 상세 내역서는 관리자 전용이며,
+ * 손님 화면에는 이 큰 분류별 금액과 총액만 보여 줍니다.
+ */
+export const summaryBuckets = [
+  { key: "base", label: "기초·철거", nos: [1], note: "철거·가설, 폐기물 처리, 보양" },
+  { key: "finish", label: "도배·바닥", nos: [9, 10, 11], note: "도장·도배·바닥 마감" },
+  { key: "kitchen", label: "주방·가구", nos: [12], note: "주방가구·맞춤 가구·상판" },
+  { key: "bath", label: "욕실·타일", nos: [7, 8], note: "타일·욕실 도기·방수" },
+  { key: "wood", label: "창호·도어·목공", nos: [3, 4, 5, 6], note: "샷시·도어·목공·필름" },
+  { key: "etc", label: "전기·조명·기타", nos: [2, 13, 14], note: "전기·조명·설비·공과잡비" },
+];
+
+/** 견적 결과를 손님용 6개 대표 공정 요약으로 바꿉니다. 합계는 q.total과 같습니다. */
+export function summaryBreakdown(q) {
+  const groups = q?.groups || [];
+  return summaryBuckets.map((bucket) => ({
+    key: bucket.key,
+    label: bucket.label,
+    note: bucket.note,
+    amount: groups
+      .filter((g) => bucket.nos.includes(g.no))
+      .reduce((sum, g) => sum + g.amount, 0),
+  }));
+}
