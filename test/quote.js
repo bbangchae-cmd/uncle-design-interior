@@ -1,96 +1,219 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { quote, grades, fullBase, buildings, processes, extras } from "../src/model.js";
+import {
+  quote,
+  stages,
+  grades,
+  buildings,
+  processes,
+  extras,
+  koreanAmount,
+  duration,
+  extraAmount,
+  WARRANTY,
+} from "../src/model.js";
 
 const base = {
-  area: 33,
+  area: 30,
   building: "아파트",
   grade: "표준형",
   rooms: 3,
-  baths: 1,
+  baths: 2,
   scope: "full",
   processes: [],
   extras: [],
 };
 
-test("등급별 평당 단가는 공정 구성의 합과 같다", () => {
-  const sums = grades.map((_, gi) =>
-    fullBase.reduce((sum, c) => sum + c.rates[gi], 0),
-  );
-  assert.deepEqual(sums, grades.map((g) => g.rate));
-});
+const groupOf = (q, key) => q.groups.find((g) => g.key === key);
 
-test("표준형 33평 전체 올수리는 6,600만 원", () => {
+test("견적서는 실제 견적서와 같은 14개 공정으로 구성된다", () => {
+  assert.equal(stages.length, 14);
+  const labels = stages.map((s) => s.label);
+  assert.deepEqual(labels, [
+    "철거·가설공사",
+    "전기·조명공사",
+    "창호공사",
+    "도어공사",
+    "목공공사",
+    "필름공사",
+    "타일공사",
+    "욕실공사",
+    "도장공사",
+    "도배공사",
+    "바닥공사",
+    "가구공사",
+    "설비공사",
+    "공과잡비",
+  ]);
   const q = quote(base);
-  assert.equal(q.subtotal, 66_000_000);
-  assert.equal(q.total, 66_000_000);
-  assert.equal(q.rows.length, 5);
-  assert.equal(q.factor.amount, 0);
+  assert.equal(q.groups.length, 14);
+  assert.equal(q.activeGroups.length, 14);
+  q.groups.forEach((g, i) => assert.equal(g.no, i + 1));
 });
 
-test("실속형·고급형 24평 전체 올수리", () => {
-  assert.equal(quote({ ...base, area: 24, grade: "실속형" }).total, 38_400_000);
-  assert.equal(quote({ ...base, area: 24, grade: "고급형" }).total, 60_000_000);
+test("전체 올수리 표준형 30평은 평당 200만 원 수준이다", () => {
+  const q = quote(base);
+  assert.equal(q.total, 60_083_500);
+  assert.equal(q.subtotal, q.total);
+  const perPyeong = q.total / base.area;
+  assert.ok(perPyeong > 1_950_000 && perPyeong < 2_050_000, String(perPyeong));
+  assert.equal(q.korean, "일금 육천팔만 삼천오백 원");
 });
 
-test("욕실 1개 초과분은 개당 단가로 더해진다", () => {
-  const one = quote(base).total;
-  const two = quote({ ...base, baths: 2 }).total;
-  const three = quote({ ...base, baths: 3 }).total;
-  assert.equal(two - one, 4_000_000);
-  assert.equal(three - two, 4_000_000);
-  const bathRow = quote({ ...base, baths: 3 }).rows.find((r) => r.key === "bath");
-  assert.match(bathRow.detail, /추가 욕실 2개/);
+test("등급별 평당 단가가 실제 시공 범위에서 유지된다", () => {
+  assert.equal(quote({ ...base, grade: "실속형" }).total, 47_282_000);
+  assert.equal(quote({ ...base, grade: "고급형" }).total, 74_959_000);
+  const per = (g) => quote({ ...base, grade: g }).total / base.area;
+  assert.ok(per("실속형") > 1_500_000 && per("실속형") < 1_650_000);
+  assert.ok(per("고급형") > 2_400_000 && per("고급형") < 2_600_000);
 });
 
-test("방 개수는 3개 기준으로 조정된다", () => {
-  assert.equal(quote({ ...base, rooms: 4 }).total, 66_400_000);
-  assert.equal(quote({ ...base, rooms: 2 }).total, 65_600_000);
-  assert.equal(quote({ ...base, rooms: 5 }).total, 66_800_000);
+test("39평 표준형에 모든 추가 공정을 넣으면 실제 견적서 규모(8~9천만 원)가 된다", () => {
+  const q = quote({
+    ...base,
+    area: 39,
+    rooms: 4,
+    extras: extras.map((e) => e.key),
+    counts: { fan: 3 },
+  });
+  assert.equal(q.total, 90_586_500);
+  assert.deepEqual(
+    q.groups.map((g) => g.no),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+  );
 });
 
-test("건물 유형 계수는 소계에 적용된다", () => {
-  const villa = quote({ ...base, building: "빌라·주택" });
-  assert.equal(villa.subtotal, 66_000_000);
-  assert.equal(villa.factor.amount, 3_300_000);
-  assert.equal(villa.total, 69_300_000);
-  const shop = quote({ ...base, building: "상가·사무실" });
-  assert.equal(shop.total, 72_600_000);
-  const mixed = quote({ ...base, area: 30, building: "빌라·주택", grade: "실속형", rooms: 2 });
-  assert.equal(mixed.subtotal, 47_680_000);
-  assert.equal(mixed.total, 50_064_000);
+test("실링팬(팬토닉)은 대당 30만 원이고 전기·조명공사에 들어간다", () => {
+  const one = quote({ ...base, extras: ["fan"], counts: { fan: 1 } });
+  const three = quote({ ...base, extras: ["fan"], counts: { fan: 3 } });
+  assert.equal(one.extraRows[0].amount, 300_000);
+  assert.equal(three.extraRows[0].amount, 900_000);
+  assert.equal(three.total - one.total, 600_000);
+  const fan = groupOf(three, "electric").lines.filter((l) => l.name === "실링팬");
+  assert.equal(fan.length, 1);
+  assert.equal(fan[0].qty, 3);
+  assert.equal(fan[0].unit, "대");
+  assert.equal(fan[0].price, 300_000);
+  assert.equal(fan[0].spec, "팬토닉");
+  assert.equal(three.meta.counts.fan, 3);
+  assert.equal(extraAmount(extras.find((e) => e.key === "fan"), { ...base, counts: { fan: 2 } }), 600_000);
 });
 
-test("부분 시공은 선택한 공정만 합산한다", () => {
-  const paper = quote({ ...base, scope: "partial", processes: ["paper"] });
-  assert.equal(paper.total, 10_890_000);
-  const both = quote({ ...base, scope: "partial", processes: ["paper", "floor"] });
-  assert.equal(both.total, 18_810_000);
-  const bath = quote({ ...base, scope: "partial", processes: ["bath"], baths: 2 });
-  assert.equal(bath.total, 13_620_000);
+test("실링팬 대수는 1~6대 범위로 보정된다", () => {
+  const amount = (fan) =>
+    quote({ ...base, extras: ["fan"], counts: { fan } }).extraRows[0].amount;
+  assert.equal(amount(0), 300_000);
+  assert.equal(amount(2.6), 900_000);
+  assert.equal(amount(9), 1_800_000);
+  assert.equal(amount(undefined), 300_000);
+});
+
+test("추가 공정은 각각 정해진 공정(14개 분류)의 내역으로 들어간다", () => {
+  const q = quote({
+    ...base,
+    extras: ["sash", "insulation", "aircon", "door"],
+  });
+  const names = (key) => groupOf(q, key).lines.map((l) => l.name).join("|");
+  assert.match(names("window"), /KCC 발코니 이중창 250/);
+  assert.match(names("carpentry"), /아이소핑크 30T/);
+  assert.match(names("facility"), /시스템에어컨/);
+  assert.match(names("facility"), /안방 확장 난방배관/);
+  assert.match(names("door"), /현관 초슬림 3연동 중문/);
+  assert.equal(q.extraRows.length, 4);
+});
+
+test("실제 견적서의 자재 규격이 내역에 그대로 쓰인다", () => {
+  const q = quote(base);
+  const all = q.groups.flatMap((g) => g.lines);
+  const spec = (name) => all.find((l) => l.name === name)?.spec;
+  assert.equal(spec("실크벽지"), "LX 디아망 실크");
+  assert.equal(spec("마루"), "구정마루 마블러스젠 600×600");
+  assert.equal(spec("주방가구 (상·하부)"), "예림 포그그레이");
+  assert.equal(spec("양변기"), "아메리칸스탠다드 c4100");
+  assert.equal(spec("액체방수"), "아덱스");
+  assert.equal(spec("몰딩"), "영림 ps170 25*12");
+  assert.equal(spec("걸레받이"), "영림 ps170 30*9");
+  assert.equal(spec("2인치 다운라이트"), "삼성 LED 6W (거실·주방·방)");
+  assert.equal(spec("T5 간접조명"), "더벤");
+  assert.equal(spec("공용부 유럽형 스위치"), "르그랑");
+  assert.equal(spec("스위치·콘센트"), "아테온st");
+});
+
+test("부분 시공은 고른 공정 + 기본 철거·보양 + 공과잡비만 출력한다", () => {
+  const q = quote({ ...base, scope: "partial", processes: ["wallpaper", "flooring"] });
+  assert.deepEqual(
+    q.activeGroups.map((g) => g.key),
+    ["demolition", "wallpaper", "flooring", "overhead"],
+  );
+  assert.equal(q.total, 10_959_336);
   const none = quote({ ...base, scope: "partial", processes: [] });
-  assert.equal(none.rows.length, 1);
-  assert.equal(none.total, 4_620_000);
+  assert.deepEqual(none.activeGroups.map((g) => g.key), ["demolition", "overhead"]);
+  assert.ok(none.total > 0);
+  assert.equal(processes.length, 8);
 });
 
-test("추가 공정은 30평 초과 평수 가중과 정액 단가를 합산한다", () => {
-  const all = quote({ ...base, extras: extras.map((e) => e.key) });
-  assert.equal(all.extraRows.length, 5);
-  assert.equal(all.total, 86_300_000);
-  const small = quote({ ...base, area: 24, grade: "실속형", extras: extras.map((e) => e.key) });
-  assert.equal(small.total, 57_800_000);
-  const insulation = quote({ ...base, extras: ["insulation"] }).extraRows[0];
-  assert.equal(insulation.amount, 5_800_000);
+test("부분 시공에서도 추가 공정은 해당 공정 내역으로 들어간다", () => {
+  const q = quote({ ...base, scope: "partial", processes: ["wallpaper"], extras: ["fan", "sash"] });
+  assert.ok(q.activeGroups.some((g) => g.key === "electric"));
+  assert.match(groupOf(q, "window").lines.map((l) => l.name).join("|"), /KCC/);
+  assert.ok(groupOf(q, "electric").lines.every((l) => l.name === "실링팬"));
+});
+
+test("건물 유형 계수는 공과잡비 안의 현장 조건 가중으로 들어간다", () => {
+  const villa = quote({ ...base, building: "빌라·주택" });
+  const shop = quote({ ...base, building: "상가·사무실" });
+  const apartment = quote(base);
+  const processSum = (q) =>
+    q.groups.filter((g) => g.key !== "overhead").reduce((s, g) => s + g.amount, 0);
+  assert.equal(villa.factor.amount, Math.round(processSum(villa) * 0.05));
+  assert.equal(shop.factor.amount, Math.round(processSum(shop) * 0.1));
+  assert.equal(apartment.factor.amount, 0);
+  assert.equal(groupOf(apartment, "overhead").lines.length, 1);
+  assert.equal(groupOf(villa, "overhead").lines.length, 2);
+  assert.match(groupOf(villa, "overhead").lines[1].name, /현장 조건 가중/);
+});
+
+test("공과잡비는 평당 3만 원(부분 시공은 2만 원)이다", () => {
+  const full = groupOf(quote(base), "overhead");
+  assert.equal(full.lines[0].price, 30_000);
+  assert.equal(full.lines[0].qty, 30);
+  assert.equal(full.amount, 900_000);
+  const partial = groupOf(quote({ ...base, scope: "partial", processes: ["paper"] }), "overhead");
+  assert.equal(partial.lines[0].price, 20_000);
+});
+
+test("한글 금액 변환", () => {
+  assert.equal(koreanAmount(64_000_000), "일금 육천사백만 원");
+  assert.equal(koreanAmount(87_800_000), "일금 팔천칠백팔십만 원");
+  assert.equal(koreanAmount(123_456_789), "일금 일억 이천삼백사십오만 육천칠백팔십구 원");
+  assert.equal(koreanAmount(100_000_000), "일금 일억 원");
+  assert.equal(koreanAmount(5_500), "일금 오천오백 원");
+  assert.equal(koreanAmount(0), "일금 영 원");
+});
+
+test("예상 공사 기간은 평수와 공정 수에 따라 달라진다", () => {
+  assert.equal(duration({ scope: "full", area: 18 }).short, "2~3주");
+  assert.equal(duration({ scope: "full", area: 30 }).short, "3~4주");
+  assert.equal(duration({ scope: "full", area: 40 }).short, "4~5주");
+  const paper = duration({ scope: "partial", processes: ["wallpaper"] });
+  assert.match(paper.label, /약 \d~\d일/);
+  const bath = duration({ scope: "partial", processes: ["bath", "tile", "flooring"] });
+  assert.ok(bath.days > paper.days);
+  assert.equal(WARRANTY.years, 1);
+  assert.match(WARRANTY.label, /1년 무상 A\/S/);
 });
 
 test("항목별 합계와 총액이 항상 일치한다", () => {
-  const scopeValues = ["full", "partial"];
-  const processSets = [[], ["paper"], ["paper", "floor", "kitchen", "bath", "film", "electric"]];
+  const processSets = [
+    [],
+    ["wallpaper"],
+    ["wallpaper", "flooring", "furniture", "bath", "tile", "film", "electric", "door"],
+  ];
   for (const g of grades) {
     for (const b of buildings) {
-      for (const scope of scopeValues) {
+      for (const scope of ["full", "partial"]) {
         for (const proc of processSets) {
-          for (const area of [8, 24, 30, 33, 47, 80]) {
+          for (const area of [1, 8, 20, 30, 45, 80, 200]) {
             for (const rooms of [1, 3, 5]) {
               for (const baths of [1, 2, 3]) {
                 const q = quote({
@@ -102,15 +225,21 @@ test("항목별 합계와 총액이 항상 일치한다", () => {
                   scope,
                   processes: proc,
                   extras: extras.map((e) => e.key),
+                  counts: { fan: 3 },
                 });
-                const sum = q.rows.reduce((s, r) => s + r.amount, 0);
-                assert.equal(sum, q.subtotal);
-                assert.equal(q.total, q.subtotal + q.factor.amount);
+                const sum = q.groups.reduce((s, gr) => s + gr.amount, 0);
+                assert.equal(sum, q.total);
+                assert.equal(q.korean, koreanAmount(q.total));
                 assert.ok(q.total > 0);
-                for (const row of q.rows) {
-                  assert.ok(row.label.length > 0);
-                  assert.ok(row.detail.length > 0);
-                  assert.ok(Number.isInteger(row.amount));
+                for (const gr of q.groups) {
+                  const lineSum = gr.lines.reduce((s, l) => s + l.amount, 0);
+                  assert.equal(lineSum, gr.amount);
+                  for (const l of gr.lines) {
+                    assert.ok(l.name.length > 0);
+                    assert.ok(Number.isInteger(l.amount));
+                    assert.ok(l.amount > 0);
+                    assert.equal(l.amount, Math.round(l.qty * l.price));
+                  }
                 }
               }
             }
@@ -122,47 +251,27 @@ test("항목별 합계와 총액이 항상 일치한다", () => {
 });
 
 test("범위를 벗어난 입력은 안전한 값으로 보정된다", () => {
-  const q = quote({ ...base, area: 0, rooms: 9, baths: 7, grade: "없는등급", building: "없는유형" });
+  const q = quote({
+    ...base,
+    area: 0,
+    rooms: 9,
+    baths: 7,
+    grade: "없는등급",
+    building: "없는유형",
+  });
   assert.equal(q.meta.area, 1);
   assert.equal(q.meta.rooms, 5);
   assert.equal(q.meta.baths, 3);
   assert.equal(q.meta.grade, "표준형");
   assert.equal(q.meta.building, "아파트");
-  assert.ok(processes.length === 6);
-});
-test("실링팬은 선택한 대수만큼 계산되고, 해제하면 견적에서 빠진다", () => {
-  const off = quote({ ...base, extras: [] });
-  assert.equal(off.extraRows.length, 0);
-  assert.equal(off.total, 66_000_000);
-
-  const one = quote({ ...base, extras: ["fan"] });
-  assert.equal(one.extraRows.length, 1);
-  assert.equal(one.extraRows[0].count, 1);
-  assert.equal(one.extraRows[0].amount, 800_000);
-  assert.equal(one.extraRows[0].detail, "1대 × 80만 원");
-  assert.equal(one.total, 66_800_000);
-
-  const three = quote({ ...base, extras: ["fan"], counts: { fan: 3 } });
-  assert.equal(three.extraRows[0].count, 3);
-  assert.equal(three.extraRows[0].amount, 2_400_000);
-  assert.equal(three.extraRows[0].detail, "3대 × 80만 원");
-  assert.equal(three.total, 68_400_000);
-  assert.equal(three.total - one.total, 1_600_000);
-  assert.match(
-    three.rows.find((r) => r.key === "extras").detail,
-    /실링팬 \(팬앤코\) 3대 × 80만 원/,
-  );
-  assert.equal(three.meta.counts.fan, 3);
+  assert.ok(q.total > 0);
 });
 
-test("실링팬 대수는 1~6대 범위로 보정된다", () => {
-  const row = (fan) =>
-    quote({ ...base, extras: ["fan"], counts: { fan } }).extraRows[0];
-  assert.equal(row(0).count, 1);
-  assert.equal(row(2.6).count, 3);
-  assert.equal(row(9).count, 6);
-  assert.equal(row(9).amount, 4_800_000);
-  assert.equal(row("없음").count, 1);
-  assert.equal(row(undefined).count, 1);
+test("방·욕실 개수가 늘면 도어·욕실 내역이 늘어난다", () => {
+  const small = quote({ ...base, rooms: 2, baths: 1 });
+  const big = quote({ ...base, rooms: 5, baths: 3 });
+  assert.ok(groupOf(big, "door").amount > groupOf(small, "door").amount);
+  assert.ok(groupOf(big, "bath").amount > groupOf(small, "bath").amount);
+  assert.equal(groupOf(small, "bath").lines[0].qty, 1);
+  assert.equal(groupOf(big, "bath").lines[0].qty, 3);
 });
-
