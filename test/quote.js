@@ -397,3 +397,39 @@ test("관리자가 화면에서 고친 공정별 금액(overrides)이 합계·�
   });
   assert.equal(partialEdited.total, partial.total - 500_000);
 });
+
+test("오늘의집 인기 자재 선택은 평수·개소 비례로 총액에 가감된다", () => {
+  const base = { building: "아파트", area: 30, rooms: 3, baths: 2, grade: "표준형", scope: "full" };
+  const plain = quote(base);
+  assert.equal(plain.materialsDelta, 0);
+  assert.deepEqual(quote({ ...base, materials: {} }).total, plain.total);
+
+  // 평당 차액 × 평수 (벽지 3.7만 - 기본 7.0만 = -3.3만 × 30평 = -99만)
+  const wall = quote({ ...base, materials: { wallpaper: 0 } });
+  assert.equal(wall.materialsDelta, -990_000);
+  assert.equal(wall.total, plain.total - 990_000);
+  assert.equal(groupOf(wall, "wallpaper").lines.at(-1).name, "자재 선택 — 벽지");
+
+  // 수전은 욕실 개소 비례 (필로토 슈티에싱크 22.4만 - 6.6만 = +15.8만 × 욕실 2개소)
+  const faucet = quote({ ...base, materials: { faucet: 3 } });
+  assert.equal(faucet.materialsDelta, 316_000);
+
+  // 여러 자재를 함께 고르면 차액이 합산되고 그룹 합계는 총액과 일치한다
+  const many = quote({ ...base, materials: { wallpaper: 0, floor: 5, tile: 4, faucet: 3, switch: 3 } });
+  assert.equal(many.materialsDelta, 2_046_000);
+  assert.equal(
+    many.groups.reduce((sum, g) => sum + g.amount, 0),
+    many.total,
+  );
+  assert.equal(
+    summaryBreakdown(many).reduce((sum, r) => sum + r.amount, 0),
+    many.total,
+  );
+
+  // 부분 시공에서 고르지 않은 공정의 자재 차액은 반영되지 않는다
+  const partial = quote({ ...base, scope: "partial", processes: ["wallpaper"], materials: { floor: 5, tile: 4 } });
+  assert.equal(partial.materialsDelta, 0);
+
+  // 범위를 벗어난 선택은 기본 자재로 돌아간다
+  assert.equal(quote({ ...base, materials: { floor: 99 } }).materialsDelta, 0);
+});
