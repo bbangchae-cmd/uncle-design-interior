@@ -34,12 +34,23 @@ app.post(
       scope,
       processes: chosenProcesses,
       extras: chosenExtras,
+      counts: chosenCounts,
       style,
     } = req.body || {};
     const validKeys = (list, allowed) =>
       Array.isArray(list) &&
       list.length <= allowed.length &&
       list.every((k) => allowed.includes(k));
+    const countable = extras.filter((e) => e.max);
+    const validCounts = (c) =>
+      c === undefined ||
+      (!!c &&
+        typeof c === "object" &&
+        !Array.isArray(c) &&
+        Object.entries(c).every(([k, v]) => {
+          const e = countable.find((x) => x.key === k);
+          return !!e && (v === 0 || (Number.isInteger(v) && v >= 1 && v <= e.max));
+        }));
     if (
       ![name, city, phone].every(
         (s) => typeof s === "string" && s.trim() && s.length <= 80,
@@ -60,6 +71,7 @@ app.post(
       !["full", "partial"].includes(scope) ||
       !validKeys(chosenProcesses, processes.map((p) => p.key)) ||
       !validKeys(chosenExtras, extras.map((e) => e.key)) ||
+      !validCounts(chosenCounts) ||
       !Number.isInteger(style) ||
       style < 0 ||
       style > 5
@@ -79,6 +91,7 @@ app.post(
       scope,
       processes: chosenProcesses,
       extras: chosenExtras,
+      counts: chosenCounts || {},
       style,
       ...quote({
         area,
@@ -89,6 +102,7 @@ app.post(
         scope,
         processes: chosenProcesses,
         extras: chosenExtras,
+        counts: chosenCounts,
       }),
     };
     res.json({
