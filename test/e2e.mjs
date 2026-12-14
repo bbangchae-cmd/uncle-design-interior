@@ -20,7 +20,13 @@ const MIME = {
 const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, "http://x");
-    const p = path.join(ROOT, decodeURIComponent(u.pathname === "/" ? "/index.html" : u.pathname));
+    // 호스팅(GitHub Pages·Cloudflare Pages)과 같게: 폴더 주소는 index.html, /admin 은 /admin/ 로 이동
+    if (u.pathname === "/admin") {
+      res.writeHead(308, { location: "/admin/" });
+      return res.end();
+    }
+    const rel = decodeURIComponent(u.pathname === "/" ? "/index.html" : u.pathname);
+    const p = path.join(ROOT, /\/$/.test(rel) ? rel + "index.html" : rel);
     const buf = await readFile(p);
     res.writeHead(200, { "content-type": MIME[path.extname(p)] || "application/octet-stream" });
     res.end(buf);
@@ -391,16 +397,50 @@ async function suite(label, viewport) {
     check(`[${label}] 주요 버튼 40px 이상`, small.length === 0, small.join(" / "));
   }
 
-  /* ── 15. 관리자 모드 (단가 변경 없음) ── */
-  await page.goto(base + "?admin=1", { waitUntil: "networkidle" });
-  await page.waitForTimeout(500);
-  check(`[${label}] 관리자 로그인 창`, (await page.locator("#adminPw").count()) === 1);
+  /* ── 15. 관리자 진입 동선 (메뉴·해더·주소·로그인 유지) ── */
+  await fresh();
+  // (a) 한 번에 들어가는 버튼: 휴대폰은 메뉴 맨 위, 데스크톱은 상단 해더
+  if (mobile) {
+    await page.locator('[data-do="menu"]:visible').first().click();
+    await page.waitForTimeout(450);
+    const entry = page.locator("dialog[open] .adminEntry");
+    check(`[${label}] 메뉴 안 관리자 버튼`, (await entry.count()) === 1);
+    check(
+      `[${label}] 메뉴 관리자 버튼 문구`,
+      /관리자 로그인/.test(await entry.innerText()),
+      (await entry.innerText()).replace(/\s+/g, " "),
+    );
+    const seen = await entry.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const d = el.closest("dialog").getBoundingClientRect();
+      return r.height > 0 && r.top >= d.top - 1 && r.bottom <= d.bottom + 1;
+    });
+    check(`[${label}] 메뉴 열면 관리자 버튼 바로 보임`, seen);
+    await entry.click();
+    await page.waitForTimeout(450);
+  } else {
+    const top = page.locator('header [data-do="admin"]:visible');
+    check(`[${label}] 상단 해더 관리자 버튼`, (await top.count()) === 1);
+    await top.first().click();
+    await page.waitForTimeout(450);
+  }
+  check(`[${label}] 버튼 한 번으로 관리자 로그인 창`, (await page.locator("#adminPw").count()) === 1);
+  check(
+    `[${label}] 로그인 창 기억 안내`,
+    /다음부터 비밀번호 없이/.test(await page.locator("dialog[open]").innerText()),
+  );
+
+  // (b) 로그인 → 이 브라우저에 기억 → 새로고침해도 다시 묻지 않는다
   await page.fill("#adminPw", "1254");
   await page.locator("#adminLoginForm button[type=submit]").click();
-  await page.waitForTimeout(1600);
-  const adminOn = (await page.locator(".adminPanel").count()) > 0;
-  check(`[${label}] 관리자 로그인`, adminOn);
-  if (adminOn) {
+  await page.waitForTimeout(1700);
+  const adminPanelOpen = (await page.locator(".adminPanel").count()) > 0;
+  check(`[${label}] 관리자 로그인`, adminPanelOpen);
+  check(
+    `[${label}] 로그인 상태 이 기기에 저장`,
+    (await page.evaluate(() => localStorage.getItem("uncle-admin-pass"))) === "1254",
+  );
+  if (adminPanelOpen) {
     check(`[${label}] 관리자 단가 3등급`, (await page.locator('[data-k^="grade-"]').count()) === 3);
     check(`[${label}] 단가 기본값 그대로(200)`, (await page.inputValue('[data-k="grade-표준형"]')) === "200");
     // 공정 금액 직접 조정 → 새로고침 후에도 유지 → 초기화 (localStorage에만 저장, KV 단가는 건드리지 않음)
@@ -423,33 +463,82 @@ async function suite(label, viewport) {
       `[${label}] 조정값 이 기기에 저장`,
       (await page.evaluate(() => localStorage.getItem("uncle-quote-amount-overrides")))?.includes(String(beforeAmt + 1000000)),
     );
+    // 새로고침: 비밀번호를 다시 묻지 않고 관리자 화면 유지 + 조정 금액 유지
     await page.reload({ waitUntil: "networkidle" });
-    await page.waitForTimeout(1300);
+    await page.waitForTimeout(1500);
+    check(
+      `[${label}] 새로고침 후 비밀번호 없이 관리자`,
+      (await page.locator("#adminPw").count()) === 0 && (await page.locator(".modeTabs").count()) === 1,
+    );
+    // 관리자 설정 창은 해더·메뉴·바닥글 어디서든 한 번에 열린다(비밀번호를 다시 묻지 않음)
+    await page.locator(".adminLink").first().click();
+    await page.waitForTimeout(800);
+    const panelAfter = page.locator("dialog[open]");
+    check(
+      `[${label}] 새로고침 후에도 비밀번호 없이 설정 창`,
+      (await page.locator("#adminPw").count()) === 0 && (await panelAfter.count()) === 1,
+    );
+    const keptTotal = wonToNum(await panelAfter.locator("[data-total]").first().innerText());
     check(
       `[${label}] 조정 금액 새로고침 후 유지`,
-      (await totalNum()) === afterTotal,
-      `${await totalNum()} vs ${afterTotal}`,
+      keptTotal === afterTotal,
+      `${keptTotal} vs ${afterTotal}`,
     );
-    // 다시 관리자로 들어가 조정 초기화
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    // ?admin=1: 이미 로그인된 브라우저에서는 비밀번호 없이 설정 창이 바로 열리고 주소는 정리된다
     await page.goto(base + "?admin=1", { waitUntil: "networkidle" });
-    await page.waitForTimeout(500);
-    await page.fill("#adminPw", "1254");
-    await page.locator("#adminLoginForm button[type=submit]").click();
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1400);
+    check(
+      `[${label}] ?admin=1 로그인 유지 시 설정 바로`,
+      (await page.locator("#adminPw").count()) === 0 && (await page.locator(".adminPanel").count()) > 0,
+    );
+    check(`[${label}] ?admin=1 주소 정리`, !/admin=1/.test(page.url()), page.url());
     const panel2 = page.locator("dialog[open]");
     const det2 = panel2.locator(".admAmtEdit");
     if (!(await det2.evaluate((el) => el.open))) await det2.locator("summary").click();
     await page.waitForTimeout(250);
     await panel2.locator('[data-do="amt-reset"]').first().click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(600);
+    const resetTotal = wonToNum(
+      await page.locator("dialog[open] [data-total]").first().innerText(),
+    );
     check(
       `[${label}] 조정 초기화로 원복`,
-      (await totalNum()) === beforeTotal,
-      `${await totalNum()} vs ${beforeTotal}`,
+      resetTotal === beforeTotal,
+      `${resetTotal} vs ${beforeTotal}`,
     );
+    // 로그아웃 → 기억 삭제
     await page.locator('[data-do="admin-logout"]').first().click();
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(900);
+    check(
+      `[${label}] 로그아웃 시 기억 삭제`,
+      (await page.evaluate(() => localStorage.getItem("uncle-admin-pass"))) === null,
+    );
   }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+
+  // (c) #admin 주소 (로그아웃 상태)
+  await page.goto(base + "#admin", { waitUntil: "networkidle" });
+  await page.waitForTimeout(1000);
+  check(`[${label}] #admin 로그인 창`, (await page.locator("#adminPw").count()) === 1);
+  check(`[${label}] #admin 주소 정리`, !/#admin/.test(page.url()), page.url());
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+
+  // (d) /admin 경로 → #admin 으로 넘겨 바로 로그인 창
+  await page.goto(base + "admin", { waitUntil: "networkidle" });
+  await page.waitForTimeout(1800);
+  check(`[${label}] /admin 경로 로그인 창`, (await page.locator("#adminPw").count()) === 1, page.url());
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(1000);
+  check(
+    `[${label}] 로그아웃 후 손님 화면`,
+    (await page.locator(".modeTabs").count()) === 0 && (await page.locator("#adminPw").count()) === 0,
+  );
 
   /* ── 16. 리소스·콘솔 ── */
   const brokenImgs = await page.evaluate(() =>
