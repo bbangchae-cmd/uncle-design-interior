@@ -803,7 +803,7 @@ function headerHTML() {
   return `<header>${B("home", "집고치는삼촌", "house", "brand")}<span>부산 중심 · 전국 시공</span>
 ${modeTabsHTML()}
 <nav>${B("scroll-calc", "견적 계산기", "", mode === "detail" ? "active" : "")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
-${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>`;
+${B("admin", "관리자", "lock", "adminTop" + (adminOn() ? " on" : ""))}${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>`;
 }
 
 function asideHTML() {
@@ -1896,6 +1896,7 @@ function menu() {
   show(
     "집고치는삼촌",
     '<div class="stack">' +
+      `<button type="button" class="adminEntry${adminOn() ? " on" : ""}" data-do="admin">${I("lock")}<span>${adminOn() ? "관리자 설정 열기" : "관리자 로그인"}<small>단가·상세견적 · 4자리 비밀번호</small></span></button>` +
       B("mode-survey", "1분 예상 견적") +
       B("scroll-calc", "견적 자세히 계산하기") +
       B("scroll-cases", "시공 사례") +
@@ -1957,7 +1958,37 @@ function project() {
 
 // ── 관리자 페이지 (Cloudflare Worker + KV 실시간 단가) ──────────────────
 const WORKER = "https://uncle-design-ai.bbangchae.workers.dev";
-let adminPass = "";
+/* 관리자 세션 (이 브라우저에 기억)
+ * 한 번 비밀번호를 맞히면 이 브라우저에서는 다시 묻지 않고 관리자 화면으로 열립니다.
+ * 공용 PC 에서는 관리자 패널의 `로그아웃`을 누르면 저장된 값이 지워집니다.
+ */
+const ADMIN_KEY = "uncle-admin-pass";
+const readAdminPass = () => {
+  try {
+    return localStorage.getItem(ADMIN_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+let adminPass = readAdminPass();
+// 이번 방문에서 저장된 세션으로 관리자가 된 경우(서버에 아직 확인하지 않음)
+let adminRestored = !!adminPass;
+function rememberAdminPass(pw) {
+  adminRestored = false;
+  try {
+    localStorage.setItem(ADMIN_KEY, pw);
+  } catch {
+    /* 시크릿 모드 등 저장이 막힌 환경에서는 이번 방문만 유지된다 */
+  }
+}
+function forgetAdminPass() {
+  adminRestored = false;
+  try {
+    localStorage.removeItem(ADMIN_KEY);
+  } catch {
+    /* noop */
+  }
+}
 
 async function readRemoteConfig() {
   try {
@@ -1991,7 +2022,7 @@ function adminLogin(message = "") {
 <form id="adminLoginForm">
 <label class="adm"><span>비밀번호</span><input type="password" id="adminPw" inputmode="numeric" autocomplete="current-password" required><em></em></label>
 <button class="dark action wide" type="submit">들어가기</button>
-</form><p class="adminMsg" id="adminMsg">${esc(message)}</p></div>`,
+</form><p class="adminMsg" id="adminMsg">${esc(message)}</p><p class="adminRemember">${I("lock")}<span>한 번 로그인하면 이 브라우저에서는 다음부터 비밀번호 없이 관리자 화면이 바로 열립니다. 공용 PC에서는 관리자 설정의 <strong>로그아웃</strong>을 눌러 주세요.</span></p></div>`,
   );
   $("#adminLoginForm").onsubmit = async (e) => {
     e.preventDefault();
@@ -2000,7 +2031,9 @@ function adminLogin(message = "") {
     const res = await postJSON("/config", { password: pw, verify: true });
     if (res?.ok) {
       adminPass = pw;
+      rememberAdminPass(pw);
       render();
+      cleanAdminURL();
       adminPanel();
     } else {
       $("#adminMsg").textContent =
@@ -2092,6 +2125,7 @@ ${amountEditorHTML(quoteData())}
       adminPanel("저장했습니다. 새로고침하거나 다른 기기로 열어도 이 단가가 적용됩니다.");
     } else if (res?.error === "비밀번호가 올바르지 않습니다.") {
       adminPass = "";
+      forgetAdminPass();
       adminLogin("로그인이 만료되었습니다. 비밀번호를 다시 입력해 주세요.");
     } else {
       $("#adminMsg").textContent = res?.error || "저장하지 못했습니다.";
@@ -2119,6 +2153,7 @@ function adminPassword() {
     const res = await postJSON("/change-password", { currentPassword: adminPass, newPassword: a });
     if (res?.ok) {
       adminPass = a;
+      rememberAdminPass(a);
       adminPanel("비밀번호를 변경했습니다. 다음부터는 새 비밀번호로 들어오세요.");
     } else {
       $("#pwMsg").textContent = res?.error || "변경하지 못했습니다.";
@@ -2564,6 +2599,7 @@ document.onclick = (e) => {
       return adminOn() ? download() : adminLogin();
     case "admin-logout":
       adminPass = "";
+      forgetAdminPass();
       render();
       return adminLogin("관리자 로그아웃했습니다. 상세 견적서는 다시 로그인해야 열립니다.");
     case "print-quote":
@@ -2626,15 +2662,73 @@ window.addEventListener("popstate", (e) => {
   applyView(e.state);
 });
 
+/* ── 관리자 진입 동선 ─────────────────────────────────────────────
+ * 주소창·북마크 어느 쪽으로 들어와도 바로 관리자 로그인(또는 설정) 창이 열립니다.
+ *   · https://uncle-design.pages.dev/?admin=1
+ *   · https://uncle-design.pages.dev/#admin
+ *   · https://uncle-design.pages.dev/admin   (public/admin/index.html 이 #admin 으로 넘깁니다)
+ * 상단 `관리자` 버튼과 휴대폰 메뉴의 `관리자 로그인` 버튼도 같은 곳으로 들어갑니다.
+ */
+const adminRouteWanted = () =>
+  new URLSearchParams(location.search).get("admin") === "1" || /^#admin\b/i.test(location.hash);
+
+function adminEntry() {
+  return adminOn() ? adminPanel() : adminLogin();
+}
+
+/** 주소에 남은 ?admin=1 · #admin 을 지워, 새로고침해도 같은 창이 또 뜨지 않게 합니다. */
+function cleanAdminURL() {
+  try {
+    const u = new URL(location.href);
+    u.searchParams.delete("admin");
+    if (/^#admin\b/i.test(u.hash)) u.hash = "";
+    history.replaceState(
+      viewSnapshot({ d: modal.open ? 1 : 0 }),
+      "",
+      u.pathname + u.search + u.hash,
+    );
+  } catch {
+    /* noop */
+  }
+}
+
+/** 저장된 세션이 아직 유효한지 서버에 한 번 확인합니다(다른 기기에서 비밀번호를 바꾼 경우 대비). */
+async function checkRestoredAdmin() {
+  if (!adminRestored || !adminPass) return;
+  const res = await postJSON("/config", { password: adminPass, verify: true });
+  if (res?.ok) {
+    adminRestored = false;
+    return;
+  }
+  if (String(res?.error || "").includes("비밀번호")) {
+    adminPass = "";
+    forgetAdminPass();
+    render();
+  }
+}
+
 async function init() {
+  // 주소로 들어온 관리자 요청인지 먼저 기억한다(render 가 주소를 다듬을 수 있다).
+  const route = adminRouteWanted();
   syncView();
   render();
-  if (new URLSearchParams(location.search).get("admin") === "1") adminLogin();
+  if (route) {
+    cleanAdminURL();
+    adminEntry();
+  }
+  checkRestoredAdmin();
   const remote = await readRemoteConfig();
   if (remote) {
     setConfig(remote);
     render();
   }
 }
+
+// #admin 링크(즐겨찾기·카톡 공유)를 누르거나 뒤로가기로 돌아온 경우
+window.addEventListener("hashchange", () => {
+  if (!adminRouteWanted()) return;
+  cleanAdminURL();
+  adminEntry();
+});
 
 init();

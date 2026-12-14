@@ -1129,6 +1129,29 @@ header nav{margin:0 0 0 auto;gap:.45vw;font-size:.98em}
 .modeBtn.on:hover{background:#111827}
 .adminLink.on{color:#3730a3;font-weight:800}
 
+/* ═══════════ 관리자 진입 버튼 (상단 헤더 · 휴대폰 메뉴) ═══════════ */
+header .adminTop{display:inline-flex;align-items:center;gap:.34em;flex:none;font-size:.9em;font-weight:700;color:#4b5563;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:.44em .66em;cursor:pointer;line-height:1.1}
+header .adminTop svg{width:1em;height:1em;stroke-width:2.2}
+header .adminTop:hover{background:#eef2ff;border-color:#c7d2fe;color:#3730a3;box-shadow:none;filter:none}
+header .adminTop.on{background:#eef2ff;border-color:#c7d2fe;color:#3730a3;font-weight:800}
+@media (max-width:1000px){
+  /* 휴대폰·태블릿은 `메뉴` 안의 관리자 버튼을 쓴다 */
+  header .adminTop{display:none}
+}
+.adminEntry{display:flex!important;align-items:center;justify-content:flex-start;gap:.6em;text-align:left;background:#eef2ff;border:1px solid #c7d2fe!important;border-radius:12px;padding:.7em .8em;color:#312e81;font-weight:800;min-height:48px}
+.adminEntry svg{width:1.15em;height:1.15em;flex:none;stroke-width:2.2}
+.adminEntry>span{display:flex;flex-direction:column;align-items:flex-start;line-height:1.25;gap:.1em}
+.adminEntry small{font-size:.76em;font-weight:600;color:#4b5563;letter-spacing:-.01em}
+.adminEntry:hover{background:#e0e7ff;box-shadow:none;filter:none}
+.adminEntry.on{background:#eef2ff;border-color:#a5b4fc!important}
+.adminRemember{margin:.2em 0 0;display:flex;gap:.45em;align-items:flex-start;font-size:.88em;line-height:1.55;color:#475569}
+.adminRemember svg{width:1em;height:1em;flex:none;margin-top:.2em}
+.adminRemember strong{color:#312e81;font-weight:800}
+.adminPanel .adm input[type=password]{width:8.4em;min-height:46px;font-size:1.35em;letter-spacing:.3em;text-align:center;padding:.35em .5em;border:1.5px solid #c7d2fe;background:#f8fafc;border-radius:10px}
+.adminPanel .adm input[type=password]:focus{outline:none;border-color:#4f46e5;background:#fff;box-shadow:0 0 0 3px #e0e7ff}
+#adminLoginForm .adm{justify-content:center;gap:.75em;padding:.2em 0 .1em}
+#adminLoginForm .adm>span{flex:0 0 auto;font-size:1.02em}
+
 /* ═══════════ 간편 설문 모드 ═══════════ */
 main.surveyMain{display:block;max-width:1140px;margin:1.3vw auto;padding:0 .4vw}
 .survey{padding:clamp(18px,2.3vw,34px);border-radius:18px;background:#fff}
