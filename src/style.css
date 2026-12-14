@@ -799,10 +799,13 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .qs-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .qs-actions .wide{grid-column:1 / -1}
 @media print{
+  html,body{background:#fff!important}
   body>*:not(dialog){display:none!important}
-  dialog{position:static!important;width:100%!important;max-width:none!important;max-height:none!important;border:0!important;box-shadow:none!important;padding:0!important;overflow:visible!important}
+  dialog{position:static!important;width:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;margin:0!important;overflow:visible!important;background:#fff!important}
+  dialog::backdrop{display:none!important;background:none!important}
   dialog>h2,dialog>.close,.qs-actions{display:none!important}
-  .quote-sheet{border:0;padding:0}
+  .quote-sheet{border:0;padding:0;background:#fff}
+  .quote-sheet h4{border-radius:0;box-shadow:none;padding:0 0 5px;margin:16px 0 4px}
 }
 
 /* ── 견적 계산기 개편 ── */
@@ -876,6 +879,7 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .matVal{flex:1;color:#4a4a56;line-height:1.42}
 .matCard .sample{width:1.9em;aspect-ratio:1;flex:none;margin-top:.1em}
 .matNote{margin-top:.55em;font-size:.78em;color:#6a6a76}
+.quote-sheet h4{border:0;border-bottom:1px solid #e6e6ee;border-radius:0;box-shadow:none;padding:0 0 6px;margin:16px 0 4px;background:none}
 .qs-row>span small{display:block;font-weight:500;color:#6a6a76;margin-top:2px;font-size:.92em}
 .qs-row.sub{background:#faf9ff;font-weight:750;padding-inline:6px;border-radius:6px}
 .bar .barTotal{flex-direction:column;gap:1px;border:none;padding:0;color:#25206a;font-size:16px}
