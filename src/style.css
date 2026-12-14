@@ -1168,7 +1168,7 @@ main.surveyMain{display:block;max-width:1140px;margin:1.3vw auto;padding:0 .4vw}
 .svHero .badgeCard .badgeK{color:#c3c3da}
 .svHero .badgeCard strong{color:#fff}
 .svHero .badgeCard small{color:#c9c9dd}
-.svCols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.svCols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;align-items:start}
 .svPanel{display:block;border:1px solid #ececf2;border-radius:16px;padding:16px 18px;background:#fcfcfe;text-align:left}
 .svPanel h3{display:flex;align-items:center;gap:.4em;font-size:1em;margin:0 0 .8em;color:#25263b;letter-spacing:-.03em}
 .svPanel h3 svg{width:1.15em;height:1.15em;color:#343373}
@@ -1241,4 +1241,12 @@ main.surveyMain{display:block;max-width:1140px;margin:1.3vw auto;padding:0 .4vw}
   .svPanel{padding:14px}
   .svCtas{grid-template-columns:1fr}
   .svChips span{font-size:11px;padding:.3em .65em}
+}
+@media (max-width:560px){
+  header{flex-wrap:wrap;height:auto;padding:6px 10px 8px;gap:6px}
+  header .brand{font-size:18px!important;flex:1 1 auto}
+  .modeTabs{order:3;width:100%;margin:5px 0 0;justify-content:stretch}
+  .modeBtn{flex:1;align-items:center;padding:5px 6px}
+  .project{font-size:11px}
+  .svHeroMain strong{font-size:24px}
 }

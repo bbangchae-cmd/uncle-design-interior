@@ -584,17 +584,28 @@ const adminOn = () => !!adminPass;
 
 function estimateInner(q) {
   const m = q.meta;
+  // 손님에게는 14개 공정을 6개 대표 분류로 묶어서만 보여 주고,
+  // 관리자 로그인 상태에서만 14개 공정과 품목 미리보기를 보여 줍니다.
+  const rows = adminOn()
+    ? q.activeGroups
+        .map(
+          (g) => `<div class="item"><div class="itemMain"><span><b class="noB">${g.no}</b>${g.label}</span><strong>${won(g.amount)}</strong></div>
+<small>${g.lines.length}개 품목 · ${g.lines
+            .slice(0, 2)
+            .map((l) => l.name)
+            .join(" · ")}${g.lines.length > 2 ? " 외" : ""}</small></div>`,
+        )
+        .join("")
+    : summaryBreakdown(q)
+        .filter((b) => b.amount > 0)
+        .map(
+          (b) => `<div class="item"><div class="itemMain"><span>${b.label}</span><strong>${won(b.amount)}</strong></div>
+<small>${b.note}</small></div>`,
+        )
+        .join("");
   return `<section class="estCard"><h2>예상 견적</h2>
 <p class="estMeta">${metaLine(m)}</p>
-<div class="estRows">${q.activeGroups
-    .map(
-      (g) => `<div class="item"><div class="itemMain"><span><b class="noB">${g.no}</b>${g.label}</span><strong>${won(g.amount)}</strong></div>
-<small>${g.lines.length}개 품목 · ${g.lines
-        .slice(0, 2)
-        .map((l) => l.name)
-        .join(" · ")}${g.lines.length > 2 ? " 외" : ""}</small></div>`,
-    )
-    .join("")}</div>
+<div class="estRows">${rows}</div>
 <div class="total" aria-live="polite"><span>합계금액 (VAT별도)</span><strong>${won(q.total)}</strong></div>
 ${badgeHTML(q)}
 ${notice}
@@ -762,9 +773,9 @@ ${step < 4 ? B("sv-next", "다음 단계", "arrow-right", "dark svNext") : B("sv
 }
 
 function svChipsHTML(m) {
-  const picked = m.processes
+  const picked = m.scope === "partial" ? m.processes
     .map((k) => processes.find((p) => p.key === k)?.label)
-    .filter(Boolean);
+    .filter(Boolean) : [];
   const chips = [
     (regions.find((r) => r.key === m.region) || regions[0]).label,
     m.building,
