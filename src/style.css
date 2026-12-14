@@ -874,8 +874,8 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .mpHead strong{font-size:.82em;font-weight:800;color:#25263b}
 .mpHead span{font-size:.72em;color:#7a7768}
 .mpOpts{display:flex;flex-wrap:wrap;gap:.3em}
-.mpOpt{display:flex;flex-direction:column;align-items:flex-start;gap:.05em;background:#fff;border:1px solid #e3dfd0;border-radius:9px;padding:.32em .55em;font-size:.75em;font-weight:700;color:#3b3b45;cursor:pointer;line-height:1.35;text-align:left;transition:.14s}
-.mpOpt em{font-style:normal;font-size:.9em;font-weight:700;color:#7d7a6c}
+.mpOpt{display:flex;flex-direction:column;align-items:flex-start;gap:.05em;background:#fff;border:1px solid #e3dfd0;border-radius:9px;padding:.32em .55em;font-size:.75em;font-weight:700;color:#3b3b45;cursor:pointer;line-height:1.35;text-align:left;transition:.14s;justify-content:flex-start}
+.mpOpt em{display:block;width:auto;height:auto;border-radius:0;background:none;margin:0;place-items:initial;font-style:normal;font-size:.92em;font-weight:750;color:#7d7a6c;line-height:1.25}
 .mpOpt:hover{border-color:#b9ae86;box-shadow:0 2px 8px #1111}
 .mpOpt.on{background:#25263b;border-color:#25263b;color:#fff}
 .mpOpt.on em{color:#ffd98a}
