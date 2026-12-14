@@ -918,13 +918,13 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .qs-sup-mark{background:#f2f2f6;text-align:center!important;font-weight:700;line-height:1.45;width:30px;letter-spacing:.1em;font-size:11px}
 .qs-sup .qs-th{width:40px;text-align:center}
 .qs-sum{display:flex;align-items:center;gap:10px;border:1px solid #9aa2b5;background:#eef1f7;padding:9px 12px;font-size:13px;margin-bottom:10px}
-.qs-sum span{font-weight:700;white-space:nowrap}
-.qs-sum strong{flex:1;text-align:center;font-size:15px;font-weight:800;letter-spacing:.02em}
-.qs-sum b{font-size:16px;font-weight:800;white-space:nowrap}
+.qs-sum span{flex:none;font-weight:700;white-space:nowrap}
+.qs-sum strong{flex:1 1 auto;min-width:0;text-align:center;font-size:15px;font-weight:800;letter-spacing:.02em}
+.qs-sum b{flex:none;font-size:16px;font-weight:800;white-space:nowrap}
 .qs-table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed;margin-bottom:14px}
 .qs-table th,.qs-table td{border:1px solid #9a9aa8}
 .qs-table thead th{border:1px solid #2a2a33;background:#dcdce4;padding:5px 4px;font-weight:700;font-size:11.5px;line-height:1.35;text-align:center}
-.qs-table thead th em{display:block;font-size:9.5px;font-style:normal;font-weight:600;letter-spacing:.02em;color:#4a4a56}
+.qs-table thead th em{display:block;font-size:9.5px;font-style:normal;font-weight:600;letter-spacing:.02em;color:#4a4a56;background:none;width:auto;height:auto;border-radius:0;margin:1px 0 0}
 .qs-table td{border:1px solid #c3c3ce;padding:4px 6px;height:23px;word-break:keep-all;overflow-wrap:anywhere;vertical-align:middle}
 .qs-table .c-desc{width:27%}
 .qs-table .c-spec{width:19%}
