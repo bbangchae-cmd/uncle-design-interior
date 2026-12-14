@@ -367,7 +367,7 @@ ${rows
 <div class="mpOpts">${g.options
         .map((o, i) => {
           const d = Math.round((o.price - row.basePrice) * 10000 * row.count);
-          return `<button type="button" class="mpOpt${i === row.index ? " on" : ""}${o.base ? " base" : ""}" data-do="mat-${row.key}-${i}" aria-pressed="${i === row.index}">${esc(o.name)}<em>${matDeltaText(d)}</em></button>`;
+          return `<button type="button" class="mpOpt${i === row.index ? " on" : ""}${o.base ? " base" : ""}" data-do="mat-${row.key}-${i}" aria-pressed="${i === row.index}" title="${esc(o.name)}"><span class="mpThumb">${o.img ? `<img src="${o.img}" alt="${esc(o.name)} 자재 사진" width="48" height="48" loading="lazy" decoding="async">` : ""}</span><span class="mpTxt"><span class="mpName">${esc(o.name)}</span><em>${matDeltaText(d)}</em></span></button>`;
         })
         .join("")}</div></div>`;
     })
