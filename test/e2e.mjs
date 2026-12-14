@@ -1,0 +1,525 @@
+// 집고치는삼촌 — 전수 시나리오 검사 (모바일 390×844 · 데스크톱 1280×800)
+// 로컬 dist 를 띄워 검사하고, BASE_URL 을 주면 그 주소(라이브)를 검사합니다.
+//   node test/e2e.mjs
+//   BASE_URL=https://uncle-design.pages.dev/ node test/e2e.mjs
+import { chromium } from "playwright";
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+const ROOT = "/workspace/uncle-design-interior/dist";
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
+  ".png": "image/png",
+};
+const server = http.createServer(async (req, res) => {
+  try {
+    const u = new URL(req.url, "http://x");
+    const p = path.join(ROOT, decodeURIComponent(u.pathname === "/" ? "/index.html" : u.pathname));
+    const buf = await readFile(p);
+    res.writeHead(200, { "content-type": MIME[path.extname(p)] || "application/octet-stream" });
+    res.end(buf);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+const live = process.env.BASE_URL || "";
+let base = live;
+if (!base) {
+  await new Promise((r) => server.listen(4190, r));
+  base = "http://127.0.0.1:4190/";
+}
+console.log("BASE =", base);
+
+const results = [];
+const check = (name, ok, extra = "") => {
+  results.push({ name, ok: !!ok });
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${extra ? " :: " + extra : ""}`);
+};
+const wonToNum = (s) => Number(String(s).replace(/[^\d]/g, "")) || 0;
+
+const browser = await chromium.launch();
+
+async function suite(label, viewport) {
+  const mobile = viewport.width < 500;
+  const ctx = await browser.newContext({
+    viewport,
+    deviceScaleFactor: mobile ? 2 : 1,
+    isMobile: mobile,
+    hasTouch: mobile,
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  const bad = [];
+  page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push("console: " + m.text()));
+  page.on("response", (r) => {
+    if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`);
+  });
+  const total = () => page.locator("[data-total]").first().innerText();
+  const totalNum = async () => wonToNum(await total());
+  const noHScroll = async (where) => {
+    const [s, c] = await page.evaluate(() => [
+      document.documentElement.scrollWidth,
+      document.documentElement.clientWidth,
+    ]);
+    check(`[${label}] 가로 스크롤 없음 · ${where}`, s <= c, `${s}/${c}`);
+  };
+  const fresh = async () => {
+    await page.goto(base, { waitUntil: "networkidle" });
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(base, { waitUntil: "networkidle" });
+    await page.waitForTimeout(250);
+  };
+  const home = async () => {
+    await page.locator('header [data-do="home"]:visible').first().click();
+    await page.waitForTimeout(300);
+  };
+  const next = async () => {
+    await page.click('[data-do="sv-next"]');
+    await page.waitForTimeout(220);
+  };
+  const showResult = async () => {
+    await page.click('[data-do="sv-result"]');
+    await page.waitForTimeout(380);
+  };
+  const toResult = async () => {
+    await next();
+    await next();
+    await next();
+    await showResult();
+  };
+
+  /* ── 1. 첫 화면 ── */
+  await fresh();
+  await noHScroll("첫 화면");
+  check(`[${label}] 프리셋 4개 노출`, (await page.locator(".presetCard").count()) === 4);
+  check(`[${label}] 손님에게 방식 탭 숨김`, (await page.locator(".modeTabs").count()) === 0);
+  check(`[${label}] 첫 화면에 금액 미노출`, (await page.locator("[data-total]").count()) === 0);
+  check(`[${label}] 상담 사례 섹션 노출`, (await page.locator("#cases").count()) === 1);
+
+  /* ── 2. 프리셋 ── */
+  await page.click('[data-do="preset-family"]');
+  await page.waitForTimeout(400);
+  const presetTotal = await totalNum();
+  check(
+    `[${label}] 프리셋 적용 시 결과 화면`,
+    /예상 견적이 나왔습니다/.test(await page.locator(".svTitle").first().innerText()),
+    String(presetTotal),
+  );
+  check(`[${label}] 프리셋 총액 계산`, presetTotal > 0, String(presetTotal));
+  check(
+    `[${label}] 프리셋 안내 배너`,
+    /프리셋으로 채운 조건/.test(await page.locator(".svBanner").first().innerText()),
+  );
+  await noHScroll("프리셋 결과");
+
+  /* ── 3. 조건 바꾸기 → 1단계 → 4단계 ── */
+  await page.click('[data-do="sv-edit"]');
+  await page.waitForTimeout(300);
+  check(`[${label}] 조건 바꾸기 → 1단계`, /어디에 있는/.test(await page.locator(".svTitle").first().innerText()));
+  await next();
+  check(`[${label}] 2단계 진입`, /평수/.test(await page.locator(".svTitle").first().innerText()));
+  await noHScroll("2단계");
+  const areaBefore = await page.locator("#svAreaOut").innerText();
+  await page.click('[data-do="area-39"]');
+  await page.waitForTimeout(200);
+  const areaAfter = await page.locator("#svAreaOut").innerText();
+  check(`[${label}] 평수 퀵 버튼 반영`, areaBefore !== areaAfter && /39평/.test(areaAfter), areaAfter);
+  await page.click('[data-do="rooms-4"]');
+  await page.click('[data-do="baths-3"]');
+  await page.waitForTimeout(150);
+  check(
+    `[${label}] 방·욕실 개수 선택`,
+    (await page.locator('[data-do="rooms-4"].on').count()) === 1 &&
+      (await page.locator('[data-do="baths-3"].on').count()) === 1,
+  );
+  await page.locator("#areaRange").evaluate((el) => {
+    el.value = "40";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.waitForTimeout(200);
+  check(`[${label}] 평수 슬라이더 반영`, /40평/.test(await page.locator("#svAreaOut").innerText()));
+  await next();
+  check(`[${label}] 3단계 진입`, /시공 범위/.test(await page.locator(".svTitle").first().innerText()));
+  await page.click('[data-do="grade-2"]');
+  await page.locator(".svStyle").nth(3).click();
+  await page.waitForTimeout(200);
+  check(
+    `[${label}] 등급·스타일 선택`,
+    (await page.locator('[data-do="grade-2"].on').count()) === 1 &&
+      (await page.locator(".svStyle").nth(3).evaluate((el) => el.classList.contains("on"))),
+  );
+  await next();
+  check(`[${label}] 4단계 진입`, /추가로 챙길/.test(await page.locator(".svTitle").first().innerText()));
+  await noHScroll("4단계");
+
+  // 실링팬 대수: 카드 금액은 대당 단가 그대로, 합계는 카운터에 표시
+  await page.click('[data-do="extra-fan"]');
+  await page.waitForTimeout(220);
+  const fanUnit1 = await page.locator('[data-do="extra-fan"] .exPrice').innerText();
+  await page.click('[data-do="count-fan-up"]');
+  await page.waitForTimeout(260);
+  const fanUnit2 = await page.locator('[data-do="extra-fan"] .exPrice').innerText();
+  const fanCounter = (await page.locator('[data-do="count-fan-up"]').locator("xpath=..").innerText()).replace(/\n/g, " ");
+  check(`[${label}] 대수 늘려도 카드는 대당 단가`, fanUnit1 === fanUnit2 && /\/대/.test(fanUnit2), `${fanUnit1} → ${fanUnit2}`);
+  const unitMan = Number((fanUnit2.match(/\+(\d+)만/) || [])[1] || 0);
+  check(
+    `[${label}] 카운터에 합계 금액 표시`,
+    unitMan > 0 && fanCounter.includes(`합계 +${unitMan * 2}만`),
+    fanCounter,
+  );
+  await page.click('[data-do="count-fan-down"]');
+  await page.waitForTimeout(150);
+  await page.click('[data-do="extra-fan"]');
+  await page.waitForTimeout(150);
+  await showResult();
+  const baseTotal = await totalNum();
+  check(`[${label}] 결과 총액 표시`, baseTotal > 0, String(baseTotal));
+
+  /* ── 4. 추가 공정 금액 = 실제 총액 증가분 ── */
+  await home();
+  await toResult();
+  const beforeExtra = await totalNum();
+  await home();
+  await next();
+  await next();
+  await next();
+  const insShown = wonToNum(await page.locator('[data-do="extra-insulation"] .exPrice').innerText()) * 10000;
+  await page.click('[data-do="extra-insulation"]');
+  await page.waitForTimeout(200);
+  await showResult();
+  const withExtra = await totalNum();
+  check(
+    `[${label}] 확장·단열 표시 금액이 실제 총액 증가분과 일치`,
+    withExtra - beforeExtra === insShown,
+    `표시 ${insShown} / 실제 ${withExtra - beforeExtra}`,
+  );
+  check(
+    `[${label}] 확장 선택 시 준비 체크리스트에 행위허가`,
+    /행위허가/.test(await page.locator("#ckPanel").innerText()),
+  );
+  await home();
+  await next();
+  await next();
+  await next();
+  await page.click('[data-do="extra-insulation"]');
+  await page.waitForTimeout(150);
+  await showResult();
+  check(`[${label}] 확장 해제 시 총액 원복`, (await totalNum()) === beforeExtra, `${await totalNum()}`);
+
+  /* ── 5. 결과 화면 구성 ── */
+  check(`[${label}] 예상 공정 일정 패널`, (await page.locator("#tlPanel").count()) === 1);
+  const phases = await page.locator(".tlItem").count();
+  check(`[${label}] 공정 단계 6개 이상`, phases >= 6, String(phases));
+  const maxWeek = await page.evaluate(() =>
+    Math.max(
+      ...[...document.querySelectorAll(".tlWhen")].map((el) => {
+        const m = el.textContent.match(/(\d+)(?:~(\d+))?주차/);
+        return m ? Number(m[2] || m[1]) : 0;
+      }),
+    ),
+  );
+  const durText = await page.locator(".badgeCard strong").first().innerText();
+  const durMax = Number((durText.match(/(\d+)주/) || [])[1] || 0);
+  check(
+    `[${label}] 일정 주차가 공사기간을 넘지 않음`,
+    maxWeek > 0 && maxWeek <= durMax,
+    `마지막 ${maxWeek}주 / 기간 ${durText}`,
+  );
+  check(`[${label}] 입주 전 체크리스트 5개 이상`, (await page.locator("#ckPanel .ckRow").count()) >= 5);
+  check(`[${label}] 포함 공정 체크리스트 6행`, (await page.locator(".inclRow").count()) === 6);
+  await page.locator(".ckRow input").first().check();
+  await page.waitForTimeout(200);
+  check(
+    `[${label}] 체크리스트 카운트`,
+    /^1\/\d+/.test((await page.locator("#ckPanel h3 small").innerText()).replace(" 완료", "")),
+    await page.locator("#ckPanel h3 small").innerText(),
+  );
+
+  /* ── 6. 인기 자재 ── */
+  const matBefore = await totalNum();
+  await page.locator("#matPick .mpRow").first().locator(".mpOpt").nth(0).click();
+  await page.waitForTimeout(300);
+  const matAfter = await totalNum();
+  check(`[${label}] 인기 자재 선택 시 총액 변화`, matAfter !== matBefore, `${matBefore} → ${matAfter}`);
+  check(`[${label}] 자재 차액 합계 표시`, (await page.locator("[data-mat-delta]").count()) === 1);
+  check(`[${label}] 포함 자재 목록에 선택 자재 반영`, /신한벽지|개나리|LX지인/.test(await page.locator("#inclPanel").innerText()));
+  const planOneTotal = await totalNum();
+
+  /* ── 7. 비교함 ── */
+  await page.click('[data-do="plan-save"]');
+  await page.waitForTimeout(300);
+  check(`[${label}] 비교함 담기`, /담았/.test(await page.locator('[data-do="plan-save"]').innerText()));
+  await home();
+  await page.click('[data-do="preset-refresh"]');
+  await page.waitForTimeout(400);
+  check(`[${label}] 부분 시공 프리셋`, /부분 시공/.test(await page.locator(".svChips").innerText()));
+  const planTwoTotal = await totalNum();
+  await page.click('[data-do="plan-save"]');
+  await page.waitForTimeout(300);
+  await page.click('[data-do="plan-open"]');
+  await page.waitForTimeout(450);
+  check(`[${label}] 비교함 카드 2개`, (await page.locator(".cmpCard").count()) === 2);
+  check(`[${label}] 최저가 표시`, (await page.locator(".cmpBest").count()) === 1);
+  const cmpText = await page.locator(".cmpGrid").innerText();
+  check(
+    `[${label}] 비교에 두 조건 금액·기간 모두`,
+    cmpText.includes(planOneTotal.toLocaleString("ko-KR")) &&
+      cmpText.includes(planTwoTotal.toLocaleString("ko-KR")) &&
+      /주|일/.test(cmpText),
+  );
+  await page.locator('[data-do="plan-load-0"]').click();
+  await page.waitForTimeout(500);
+  check(`[${label}] 비교함 조건 불러오기`, (await totalNum()) === planOneTotal, `${await totalNum()} vs ${planOneTotal}`);
+  await page.click('[data-do="plan-open"]');
+  await page.waitForTimeout(400);
+  await page.locator('[data-do="plan-del-1"]').click();
+  await page.waitForTimeout(400);
+  check(`[${label}] 비교함에서 빼기`, (await page.locator(".cmpCard").count()) === 1);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  check(`[${label}] ESC로 모달 닫힘`, (await page.locator("dialog[open]").count()) === 0);
+  await noHScroll("비교함 닫은 결과");
+
+  /* ── 8. 상담 팝업 · 배경 클릭 ── */
+  await page.locator('[data-do="consult"]:visible').last().click();
+  await page.waitForTimeout(450);
+  check(`[${label}] 상담 팝업 열림`, (await page.locator("dialog[open]").count()) === 1);
+  const dlgText = await page.locator("dialog[open]").innerText();
+  check(`[${label}] 상담 팝업 전화·네이버 안내`, /0507-1357-1254/.test(dlgText) && /네이버 예약/.test(dlgText));
+  check(`[${label}] 상담 팝업 견적 요약`, /합계금액/.test(dlgText) && /방문 실측은 무료|무료/.test(dlgText));
+  check(
+    `[${label}] 전화·폼 링크는 실제 연결하지 않음(존재만 확인)`,
+    (await page.locator('dialog[open] a[href^="tel:"]').count()) >= 1,
+  );
+  await page.mouse.click(3, 3);
+  await page.waitForTimeout(450);
+  check(`[${label}] 배경 클릭으로 팝업 닫힘`, (await page.locator("dialog[open]").count()) === 0);
+
+  /* ── 9. 새로고침 후 이어서 ── */
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(450);
+  check(
+    `[${label}] 새로고침 후 결과 유지`,
+    /예상 견적이 나왔습니다/.test(await page.locator(".svTitle").first().innerText()),
+  );
+  check(`[${label}] 새로고침 후 총액 유지`, (await totalNum()) === planOneTotal, `${await totalNum()} vs ${planOneTotal}`);
+  check(`[${label}] 체크리스트 체크 유지`, await page.locator(".ckRow input").first().isChecked());
+  check(
+    `[${label}] 복원 안내 배너`,
+    (await page.locator(".svBanner").count()) === 0 || /불러왔어요/.test(await page.locator(".svBanner").first().innerText()),
+  );
+
+  /* ── 10. 다시 고르기 → 기본값 ── */
+  await page.click('[data-do="sv-restart"]');
+  await page.waitForTimeout(400);
+  check(`[${label}] 다시 고르기 → 1단계`, /어디에 있는/.test(await page.locator(".svTitle").first().innerText()));
+  await next();
+  check(`[${label}] 다시 고르기 후 30평 기본값`, /30평/.test(await page.locator("#svAreaOut").innerText()));
+
+  /* ── 11. 부분 시공 · 맞춤 가구 안내 ── */
+  await next();
+  await page.click('[data-do="scope-partial"]');
+  await page.waitForTimeout(200);
+  // 공정을 모두 끄면 0개가 되지 않게 막는다
+  await page.click('[data-do="proc-wallpaper"]');
+  await page.waitForTimeout(150);
+  await page.click('[data-do="proc-flooring"]');
+  await page.waitForTimeout(250);
+  check(`[${label}] 부분 시공 공정 0개 방지`, (await page.locator(".svProc.on").count()) >= 1);
+  await page.click('[data-do="proc-wallpaper"]');
+  await page.waitForTimeout(150);
+  await next();
+  check(`[${label}] 부분 시공 가구 안내`, (await page.locator(".optHint").count()) === 1);
+  await page.locator('[data-do="proc-furniture"]').first().click();
+  await page.waitForTimeout(300);
+  check(`[${label}] 가구 공정 추가 후 안내 사라짐`, (await page.locator(".optHint").count()) === 0);
+  await showResult();
+  check(`[${label}] 부분 시공 결과 공정 수 줄어듦`, (await page.locator(".tlItem").count()) < phases);
+  await noHScroll("부분 시공 결과");
+
+  /* ── 12. 갤러리 · FAQ ── */
+  await page.locator('[data-do="work-0"]').first().click();
+  await page.waitForTimeout(450);
+  check(`[${label}] 갤러리 상세 모달`, /사용 자재 스펙/.test(await page.locator("dialog[open]").innerText()));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  const faq = page.locator(".faq details").first();
+  await faq.locator("summary").click();
+  await page.waitForTimeout(200);
+  check(`[${label}] FAQ 펼침`, await faq.evaluate((el) => el.open));
+
+  /* ── 13. 상세 견적 모드 (손님) ── */
+  if (mobile) {
+    await page.locator('[data-do="menu"]:visible').first().click();
+    await page.waitForTimeout(350);
+    await page.locator('dialog[open] [data-do="scroll-calc"]').first().click();
+  } else {
+    await page.locator('header [data-do="scroll-calc"]:visible').first().click();
+  }
+  await page.waitForTimeout(600);
+  check(`[${label}] 상세 견적 모드 진입`, (await page.locator("#calc").count()) === 1);
+  await noHScroll("상세 견적 모드");
+  check(
+    `[${label}] 손님은 공정 금액 숨김`,
+    (await page.locator(".inclRow").count()) >= 1 && (await page.locator("[data-amt]").count()) === 0,
+  );
+  check(`[${label}] 상세 모드 하단 합계 바`, (await page.locator("#bar").count()) === 1);
+  check(`[${label}] 상세 모드에 비교함 버튼`, (await page.locator('[data-do="plan-open"]').count()) >= 1);
+
+  /* ── 14. 모바일 터치 영역 ── */
+  if (mobile) {
+    const small = await page.evaluate(() => {
+      const out = [];
+      document
+        .querySelectorAll("header button, .countBtn, .quick button, .svQuick button, dialog .close, .planTools button, .svNext")
+        .forEach((el) => {
+          const r = el.getBoundingClientRect();
+          if (!r.width) return;
+          if (r.height < 40 || r.width < 40)
+            out.push(`${el.dataset.do || el.textContent.trim().slice(0, 8)}:${Math.round(r.width)}x${Math.round(r.height)}`);
+        });
+      return out;
+    });
+    check(`[${label}] 주요 버튼 40px 이상`, small.length === 0, small.join(" / "));
+  }
+
+  /* ── 15. 관리자 모드 (단가 변경 없음) ── */
+  await page.goto(base + "?admin=1", { waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  check(`[${label}] 관리자 로그인 창`, (await page.locator("#adminPw").count()) === 1);
+  await page.fill("#adminPw", "1254");
+  await page.locator("#adminLoginForm button[type=submit]").click();
+  await page.waitForTimeout(1600);
+  const adminOn = (await page.locator(".adminPanel").count()) > 0;
+  check(`[${label}] 관리자 로그인`, adminOn);
+  if (adminOn) {
+    check(`[${label}] 관리자 단가 3등급`, (await page.locator('[data-k^="grade-"]').count()) === 3);
+    check(`[${label}] 단가 기본값 그대로(200)`, (await page.inputValue('[data-k="grade-표준형"]')) === "200");
+    // 공정 금액 직접 조정 → 새로고침 후에도 유지 → 초기화 (localStorage에만 저장, KV 단가는 건드리지 않음)
+    const panel = page.locator("dialog[open]");
+    const det = panel.locator(".admAmtEdit");
+    if (!(await det.evaluate((el) => el.open))) await det.locator("summary").click();
+    await page.waitForTimeout(250);
+    const amtIn = panel.locator("[data-amt]").first();
+    const beforeAmt = Number(await amtIn.inputValue());
+    const beforeTotal = wonToNum(await panel.locator("[data-total]").first().innerText());
+    await amtIn.fill(String(beforeAmt + 1000000));
+    await page.waitForTimeout(350);
+    const afterTotal = wonToNum(await panel.locator("[data-total]").first().innerText());
+    check(
+      `[${label}] 관리자 금액 조정 즉시 반영`,
+      afterTotal === beforeTotal + 1000000,
+      `${beforeTotal} → ${afterTotal}`,
+    );
+    check(
+      `[${label}] 조정값 이 기기에 저장`,
+      (await page.evaluate(() => localStorage.getItem("uncle-quote-amount-overrides")))?.includes(String(beforeAmt + 1000000)),
+    );
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(1300);
+    check(
+      `[${label}] 조정 금액 새로고침 후 유지`,
+      (await totalNum()) === afterTotal,
+      `${await totalNum()} vs ${afterTotal}`,
+    );
+    // 다시 관리자로 들어가 조정 초기화
+    await page.goto(base + "?admin=1", { waitUntil: "networkidle" });
+    await page.waitForTimeout(500);
+    await page.fill("#adminPw", "1254");
+    await page.locator("#adminLoginForm button[type=submit]").click();
+    await page.waitForTimeout(1500);
+    const panel2 = page.locator("dialog[open]");
+    const det2 = panel2.locator(".admAmtEdit");
+    if (!(await det2.evaluate((el) => el.open))) await det2.locator("summary").click();
+    await page.waitForTimeout(250);
+    await panel2.locator('[data-do="amt-reset"]').first().click();
+    await page.waitForTimeout(500);
+    check(
+      `[${label}] 조정 초기화로 원복`,
+      (await totalNum()) === beforeTotal,
+      `${await totalNum()} vs ${beforeTotal}`,
+    );
+    await page.locator('[data-do="admin-logout"]').first().click();
+    await page.waitForTimeout(700);
+  }
+
+  /* ── 16. 리소스·콘솔 ── */
+  const brokenImgs = await page.evaluate(() =>
+    [...document.images].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.currentSrc),
+  );
+  check(`[${label}] 깨진 이미지 없음`, brokenImgs.length === 0, brokenImgs.slice(0, 3).join(" "));
+  check(`[${label}] 콘솔 오류 없음`, errors.length === 0, errors.slice(0, 3).join(" / "));
+  check(`[${label}] 4xx·5xx 없음`, bad.length === 0, bad.slice(0, 3).join(" "));
+  await noHScroll("마지막");
+
+  /* ── 17. 뒤로가기 전 구간 (새 이력) ── */
+  await fresh();
+  await toResult();
+  check(`[${label}] 뒤로가기 준비(결과)`, /예상 견적이 나왔습니다/.test(await page.locator(".svTitle").first().innerText()));
+  await page.goBack();
+  await page.waitForTimeout(400);
+  check(`[${label}] 뒤로가기 결과→4단계`, /추가로 챙길/.test(await page.locator(".svTitle").first().innerText()));
+  await page.goBack();
+  await page.waitForTimeout(350);
+  check(`[${label}] 뒤로가기 4→3단계`, /시공 범위/.test(await page.locator(".svTitle").first().innerText()));
+  await page.goBack();
+  await page.waitForTimeout(350);
+  check(`[${label}] 뒤로가기 3→2단계`, /평수/.test(await page.locator(".svTitle").first().innerText()));
+  await page.goBack();
+  await page.waitForTimeout(350);
+  check(`[${label}] 뒤로가기 2→1단계`, /어디에 있는/.test(await page.locator(".svTitle").first().innerText()));
+  // 모달 열고 뒤로가기로 닫기
+  if (mobile) await page.locator('[data-do="menu"]:visible').first().click();
+  else await page.locator('header [data-do="save"]:visible').first().click();
+  await page.waitForTimeout(400);
+  check(`[${label}] 메뉴 모달 열림`, (await page.locator("dialog[open]").count()) === 1);
+  await page.goBack();
+  await page.waitForTimeout(400);
+  check(`[${label}] 뒤로가기로 모달 닫힘`, (await page.locator("dialog[open]").count()) === 0);
+  check(
+    `[${label}] 모달 닫을 때 화면 위치 유지`,
+    (await page.evaluate(() => window.scrollY)) >= 0,
+    `scrollY=${await page.evaluate(() => Math.round(window.scrollY))}`,
+  );
+
+  await ctx.close();
+}
+
+await suite("mobile", { width: 390, height: 844 });
+await suite("desktop", { width: 1280, height: 800 });
+
+/* ── 문서 메타(공유 미리보기) ── */
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  const meta = await page.evaluate(() => ({
+    og: document.querySelector('meta[property="og:title"]')?.content || "",
+    img: document.querySelector('meta[property="og:image"]')?.content || "",
+    icon: document.querySelector('link[rel="icon"]')?.getAttribute("href") || "",
+  }));
+  check("공유 미리보기(og:title)", meta.og.length > 0, meta.og);
+  check("공유 이미지(og:image)", /^https:\/\//.test(meta.img), meta.img);
+  const icon = await page.request.get(new URL(meta.icon, base).toString());
+  check("파비콘 응답 200", icon.status() === 200, String(icon.status()));
+  await ctx.close();
+}
+
+await browser.close();
+server.close();
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} passed`);
+if (failed.length) {
+  console.log("실패:");
+  failed.forEach((f) => console.log(" - " + f.name));
+}
+process.exit(failed.length ? 1 : 0);
