@@ -1223,6 +1223,7 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 .admAmtBar em{display:inline;width:auto;height:auto;background:none;border-radius:0;margin:0;font-style:normal}
 .admAmtBar button{font-size:.92em}
 .admPanelModal{margin-top:14px;border:1px solid #ded9f6;border-radius:13px;padding:13px 15px}
+.admTotal{margin:.2em 0 .4em;padding-top:0;border-top:0}
 .admPanelTitle{display:flex;align-items:center;gap:.4em;margin:0 0 .35em;font-size:.95em;color:#25263b}
 .admPanelTitle svg{width:1.1em;height:1.1em;color:#343373}
 .svBucketTotal{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #e6e6ee;margin-top:13px;padding-top:11px;font-size:.88em;font-weight:800;color:#3b3b45}
