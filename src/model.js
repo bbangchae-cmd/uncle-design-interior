@@ -4,6 +4,151 @@
 
 const MAN = 10000;
 
+/**
+ * 기본 단가/설정. Cloudflare Worker(`uncle-design-ai` GET /config)에서 관리자가 바꾼 값이
+ * 있으면 페이지를 열 때 그 값으로 덮어씁니다.
+ * cloudflare/worker.js 의 DEFAULT_CONFIG 와 같은 값이어야 합니다.
+ */
+export const DEFAULT_CONFIG = {
+  version: 1,
+  gradeRates: { 실속형: 160, 표준형: 200, 고급형: 250 },
+  extraBase: {
+    insulation: 5500000,
+    sash: 7000000,
+    aircon: 4500000,
+    fan: 300000,
+    door: 1600000,
+  },
+  furniture: {
+    island: 3200000,
+    wardrobe: 1500000,
+    fridge: 1250000,
+    entry: 1950000,
+  },
+  overhead: { full: 30000, partial: 20000 },
+  travel: 2000000,
+  warranty: "시공 완료 후 1년 무상 A/S 보증",
+  updatedAt: null,
+};
+
+const clone = (value) => JSON.parse(JSON.stringify(value));
+const toInt = (value, fallback) => {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
+let CONFIG = clone(DEFAULT_CONFIG);
+
+/** 관리자 페이지에서 저장한 설정을 현재 계산에 반영합니다(빠진 항목은 기본값). */
+export function setConfig(partial) {
+  const next = clone(DEFAULT_CONFIG);
+  if (partial && typeof partial === "object") {
+    const g = partial.gradeRates || {};
+    Object.keys(next.gradeRates).forEach((k) => {
+      next.gradeRates[k] = toInt(g[k], next.gradeRates[k]) || next.gradeRates[k];
+    });
+    const e = partial.extraBase || {};
+    Object.keys(next.extraBase).forEach((k) => {
+      next.extraBase[k] = toInt(e[k], next.extraBase[k]);
+    });
+    const f = partial.furniture || {};
+    Object.keys(next.furniture).forEach((k) => {
+      next.furniture[k] = toInt(f[k], next.furniture[k]);
+    });
+    const o = partial.overhead || {};
+    next.overhead.full = toInt(o.full, next.overhead.full);
+    next.overhead.partial = toInt(o.partial, next.overhead.partial);
+    next.travel = toInt(partial.travel, next.travel);
+    if (typeof partial.warranty === "string" && partial.warranty.trim())
+      next.warranty = partial.warranty.trim().slice(0, 80);
+    next.updatedAt = partial.updatedAt || null;
+  }
+  CONFIG = next;
+  return CONFIG;
+}
+
+export const getConfig = () => CONFIG;
+
+/** 등급별 평당 단가 배율 (관리자 페이지에서 바꾼 만큼 전체 금액이 조정됩니다). */
+const gradeFactor = (gi) => {
+  const grade = grades[gi] || grades[1];
+  const rate = CONFIG.gradeRates[grade.key] || grade.rate;
+  return rate > 0 ? rate / grade.rate : 1;
+};
+
+/** 추가 공정 기준 금액 배율 (기준값 대비). */
+const extraFactor = (key) => {
+  const base = DEFAULT_CONFIG.extraBase[key];
+  const value = CONFIG.extraBase[key];
+  if (!base || value === undefined || value === null) return 1;
+  return value / base;
+};
+
+const gv = (list, c) => Math.round(list[c.gi] * (c.gf || 1));
+
+const scaleExtra = (lines, key) => {
+  const f = extraFactor(key);
+  if (f === 1) return lines;
+  return lines.map((l) => {
+    const price = Math.round(l.price * f);
+    return { ...l, price, amount: Math.round(l.qty * price) };
+  });
+};
+
+/** 시공 지역: 부산·양산은 출장경비 무료, 그 외 지역은 출장·숙박 경비를 반영합니다. */
+export const regions = [
+  { key: "busan", label: "부산·양산", note: "출장경비 무료" },
+  { key: "other", label: "경남·경북 등 타지역", note: "출장·숙박 경비 반영" },
+];
+
+/** 맞춤 가구 옵션 (실제 견적서 12. 가구공사 단가). 가격은 관리자 페이지에서 조정합니다. */
+export const furnitureOptions = [
+  {
+    key: "island",
+    label: "독립식 아일랜드",
+    spec: "예림 포그그레이",
+    unit: "식",
+    icon: "box",
+    note: "주방 아일랜드 식탁 · 상판 포함",
+  },
+  {
+    key: "wardrobe",
+    label: "안방·드레스룸 붙박이장",
+    spec: "예림 포그그레이",
+    unit: "조",
+    max: 3,
+    icon: "door-open",
+    note: "1조 기준 · 안방·드레스룸 조합",
+  },
+  {
+    key: "fridge",
+    label: "냉장고장 맞춤",
+    spec: "예림 포그그레이",
+    unit: "식",
+    icon: "box",
+    note: "냉장고 오픈장 · 몰딩 마감 포함",
+  },
+  {
+    key: "entry",
+    label: "현관장",
+    spec: "예림 포그그레이",
+    unit: "식",
+    icon: "door-open",
+    note: "신발장·수납장 일체형",
+  },
+];
+
+export const furnitureKeys = furnitureOptions.map((o) => o.key);
+
+/** 맞춤 가구 옵션 1개의 금액(조 수 반영). */
+export function furnitureAmount(option, counts = {}) {
+  const unit = CONFIG.furniture[option.key] ?? 0;
+  const count = option.max
+    ? Math.min(option.max, Math.max(1, Math.round(Number(counts?.[option.key]) || 1)))
+    : 1;
+  return unit * count;
+}
+
 export const buildings = [
   { key: "아파트", factor: 1, note: "표준 현장 조건" },
   { key: "빌라·주택", factor: 1.05, note: "자재 반입·철거 동선 가중 5%" },
@@ -91,6 +236,18 @@ const line = (name, spec, qty, unit, price, note = "") => ({
   note,
 });
 
+/** 금액 없이 안내만 하는 줄 (행위허가·관리사무소 실비 등). 합계에는 들어가지 않습니다. */
+const infoLine = (name, spec, note = "") => ({
+  name,
+  spec,
+  qty: 1,
+  unit: "안내",
+  price: 0,
+  amount: 0,
+  note,
+  info: true,
+});
+
 const ceil = (n) => Math.max(1, Math.ceil(Number(n) || 1));
 const r0 = (n) => Math.round(Number(n) || 0);
 
@@ -103,7 +260,7 @@ export const stages = [
     partial: true,
     partialBase: true,
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       const out = [];
       if (c.scope === "partial") {
         out.push(
@@ -186,6 +343,16 @@ export const stages = [
       );
       return out;
     },
+    add(c) {
+      if (!c.has("insulation")) return [];
+      return [
+        infoLine(
+          "확장 행위허가·관리사무소 실비",
+          "확장구조변경 · 입주민 동의서 · 엘리베이터 사용료",
+          "확장 시 관리사무소 별도 실비",
+        ),
+      ];
+    },
   },
   {
     no: 2,
@@ -193,7 +360,7 @@ export const stages = [
     label: "전기·조명공사",
     partial: true,
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       return [
         line(
           "2인치 다운라이트",
@@ -243,16 +410,19 @@ export const stages = [
     },
     add(c) {
       if (!c.has("fan")) return [];
-      return [
-        line(
-          "실링팬",
-          "팬토닉",
-          extraCount(extras[3], c.counts),
-          "대",
-          c.gi === 1 ? 300000 : c.gi === 0 ? 260000 : 380000,
-          "설치·배선 포함",
-        ),
-      ];
+      return scaleExtra(
+        [
+          line(
+            "실링팬",
+            "팬토닉",
+            extraCount(extras[3], c.counts),
+            "대",
+            c.gi === 1 ? 300000 : c.gi === 0 ? 260000 : 380000,
+            "설치·배선 포함",
+          ),
+        ],
+        "fan",
+      );
     },
   },
   {
@@ -260,7 +430,7 @@ export const stages = [
     key: "window",
     label: "창호공사",
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       return [
         line(
           "기존 창호 철거·실링 마감",
@@ -275,31 +445,34 @@ export const stages = [
     },
     add(c) {
       if (!c.has("sash")) return [];
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       const small = Math.max(1, c.rooms - 2);
-      return [
-        line(
-          "KCC 발코니 이중창 250 (고급형)",
-          "거실 · 26T무 그린로이",
-          1,
-          "식",
-          t([2300000, 3100000, 3600000]),
-        ),
-        line(
-          "KCC 발코니 이중창 250 (고급형)",
-          "안방 · 26T무 그린로이",
-          1,
-          "식",
-          t([1800000, 2400000, 2700000]),
-        ),
-        line(
-          "KCC 발코니 이중창 250 (고급형)",
-          "작은방 · 26T무 그린로이",
-          small,
-          "식",
-          t([1400000, 1800000, 2000000]),
-        ),
-      ];
+      return scaleExtra(
+        [
+          line(
+            "KCC 발코니 이중창 250 (고급형)",
+            "거실 · 26T무 그린로이",
+            1,
+            "식",
+            t([2300000, 3100000, 3600000]),
+          ),
+          line(
+            "KCC 발코니 이중창 250 (고급형)",
+            "안방 · 26T무 그린로이",
+            1,
+            "식",
+            t([1800000, 2400000, 2700000]),
+          ),
+          line(
+            "KCC 발코니 이중창 250 (고급형)",
+            "작은방 · 26T무 그린로이",
+            small,
+            "식",
+            t([1400000, 1800000, 2000000]),
+          ),
+        ],
+        "sash",
+      );
     },
   },
   {
@@ -308,7 +481,7 @@ export const stages = [
     label: "도어공사",
     partial: true,
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       const n = Math.min(9, Math.max(1, c.rooms + c.baths));
       return [
         line("ABS도어", "예림 ps170 무광", n, "개", t([190000, 230000, 280000])),
@@ -333,17 +506,20 @@ export const stages = [
     },
     add(c) {
       if (!c.has("door")) return [];
-      const t = (v) => v[c.gi];
-      return [
-        line(
-          "현관 초슬림 3연동 중문",
-          "이몸도어",
-          1,
-          "식",
-          t([1100000, 1300000, 1600000]),
-        ),
-        line("중문 시공비", "-", 1, "식", t([260000, 300000, 350000])),
-      ];
+      const t = (v) => gv(v, c);
+      return scaleExtra(
+        [
+          line(
+            "현관 초슬림 3연동 중문",
+            "이몸도어",
+            1,
+            "식",
+            t([1100000, 1300000, 1600000]),
+          ),
+          line("중문 시공비", "-", 1, "식", t([260000, 300000, 350000])),
+        ],
+        "door",
+      );
     },
   },
   {
@@ -351,7 +527,7 @@ export const stages = [
     key: "carpentry",
     label: "목공공사",
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       return [
         line(
           "몰딩",
@@ -390,29 +566,34 @@ export const stages = [
     add(c) {
       const out = [];
       if (c.has("insulation")) {
-        const t = (v) => v[c.gi];
+        const t = (v) => gv(v, c);
         out.push(
-          line(
-            "아이소핑크 30T",
-            "30T",
-            r0(c.area * 0.4),
-            "장",
-            t([11000, 13000, 15000]),
-            "단열재",
-          ),
-          line(
-            "확장부 구조 변경",
-            "경량철골·목재",
-            1,
-            "식",
-            t([3200000, 3800000, 4400000]),
-          ),
-          line(
-            "확장·단열 시공비",
-            "-",
-            1,
-            "식",
-            t([1200000, 1500000, 1900000]),
+          ...scaleExtra(
+            [
+              line(
+                "아이소핑크 30T",
+                "30T",
+                r0(c.area * 0.4),
+                "장",
+                t([11000, 13000, 15000]),
+                "단열재",
+              ),
+              line(
+                "확장부 구조 변경",
+                "경량철골·목재",
+                1,
+                "식",
+                t([3200000, 3800000, 4400000]),
+              ),
+              line(
+                "확장·단열 시공비",
+                "-",
+                1,
+                "식",
+                t([1200000, 1500000, 1900000]),
+              ),
+            ],
+            "insulation",
           ),
         );
       }
@@ -425,7 +606,7 @@ export const stages = [
     label: "필름공사",
     partial: true,
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       return [
         line(
           "인테리어 시트지",
@@ -445,7 +626,7 @@ export const stages = [
     label: "타일공사",
     partial: true,
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       return [
         line(
           "거실·주방 벽타일",
@@ -539,7 +720,7 @@ export const stages = [
     label: "욕실공사",
     partial: true,
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       const n = c.baths;
       return [
         line(
@@ -613,7 +794,7 @@ export const stages = [
     key: "paint",
     label: "도장공사",
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       return [
         line(
           "세라믹코트",
@@ -638,7 +819,7 @@ export const stages = [
     label: "도배공사",
     partial: true,
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       const qty = r0(c.area * 3.3);
       return [
         line(
@@ -671,7 +852,7 @@ export const stages = [
     label: "바닥공사",
     partial: true,
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       return [
         line(
           "마루",
@@ -694,8 +875,7 @@ export const stages = [
     label: "가구공사",
     partial: true,
     base(c) {
-      const t = (v) => v[c.gi];
-      const kitchenOnly = c.scope === "partial";
+      const t = (v) => gv(v, c);
       const out = [
         line(
           "주방가구 (상·하부)",
@@ -705,71 +885,16 @@ export const stages = [
           t([350000, 450000, 620000]),
         ),
       ];
-      if (c.area >= 24) {
+      if (c.area >= 20 && c.scope !== "partial") {
         out.push(
           line(
-            "독립식 아일랜드",
+            "팬트리 수납장",
             "예림 포그그레이",
-            1,
-            "식",
-            t([2300000, 3200000, 4200000]),
+            r0(c.area * 0.17),
+            "자",
+            t([65000, 85000, 110000]),
           ),
         );
-      }
-      out.push(
-        line(
-          "냉장고장",
-          "예림 포그그레이",
-          1,
-          "식",
-          t([900000, 1250000, 1700000]),
-        ),
-      );
-      if (!kitchenOnly) {
-        if (c.area >= 24) {
-          out.push(
-            line(
-              "드레스룸 붙박이장",
-              "예림 포그그레이",
-              r0(c.area * 0.3),
-              "자",
-              t([110000, 150000, 190000]),
-            ),
-          );
-        }
-        if (c.area >= 16) {
-          out.push(
-            line(
-              "안방 붙박이장",
-              "좌측 EP마감",
-              r0(c.area * 0.2),
-              "자",
-              t([110000, 150000, 190000]),
-            ),
-          );
-        }
-        if (c.area >= 14) {
-          out.push(
-            line(
-              "현관장",
-              "예림 포그그레이",
-              r0(c.area * 0.33),
-              "자",
-              t([110000, 150000, 190000]),
-            ),
-          );
-        }
-        if (c.area >= 20) {
-          out.push(
-            line(
-              "팬트리 수납장",
-              "예림 포그그레이",
-              r0(c.area * 0.17),
-              "자",
-              t([65000, 85000, 110000]),
-            ),
-          );
-        }
       }
       out.push(
         line("상부장 LED조명", "-", 1, "식", t([300000, 400000, 550000])),
@@ -777,13 +902,29 @@ export const stages = [
       );
       return out;
     },
+    add(c) {
+      if (c.scope === "partial" && !(c.picked || []).includes("furniture")) return [];
+      return furnitureOptions
+        .filter((o) => c.has(o.key))
+        .map((o) => {
+          const count = o.max ? extraCount(o, c.counts) : 1;
+          return line(
+            o.label,
+            o.spec,
+            count,
+            o.unit,
+            CONFIG.furniture[o.key] ?? 0,
+            o.max ? `${count}조 선택` : "맞춤 가구 옵션",
+          );
+        });
+    },
   },
   {
     no: 13,
     key: "facility",
     label: "설비공사",
     base(c) {
-      const t = (v) => v[c.gi];
+      const t = (v) => gv(v, c);
       return [
         line("도시가스 배관 철거·이설", "-", 1, "식", 250000),
         line("급·배수 배관 이설", "-", 1, "식", t([280000, 350000, 430000])),
@@ -795,34 +936,50 @@ export const stages = [
       const out = [];
       if (c.has("insulation")) {
         out.push(
-          line(
-            "안방 확장 난방배관",
-            "-",
-            1,
-            "식",
-            1400000,
-            "확장부 난방 이설",
+          ...scaleExtra(
+            [
+              line(
+                "안방 확장 난방배관",
+                "-",
+                1,
+                "식",
+                1400000,
+                "확장부 난방 이설",
+              ),
+            ],
+            "insulation",
           ),
         );
       }
       if (c.has("aircon")) {
-        const t = (v) => v[c.gi];
+        const t = (v) => gv(v, c);
         out.push(
-          line(
-            "시스템에어컨",
-            "거실 4way 1대",
-            1,
-            "식",
-            t([1900000, 2200000, 2600000]),
+          ...scaleExtra(
+            [
+              line(
+                "시스템에어컨",
+                "거실 4way 1대",
+                1,
+                "식",
+                t([1900000, 2200000, 2600000]),
+              ),
+              line(
+                "시스템에어컨",
+                "안방 1대",
+                1,
+                "식",
+                t([1300000, 1500000, 1800000]),
+              ),
+              line(
+                "단내림 마감",
+                "목공·도장 포함",
+                1,
+                "식",
+                t([600000, 800000, 1000000]),
+              ),
+            ],
+            "aircon",
           ),
-          line(
-            "시스템에어컨",
-            "안방 1대",
-            1,
-            "식",
-            t([1300000, 1500000, 1800000]),
-          ),
-          line("단내림 마감", "목공·도장 포함", 1, "식", t([600000, 800000, 1000000])),
         );
       }
       return out;
@@ -834,8 +991,8 @@ export const stages = [
     label: "공과잡비",
     partialBase: true,
     base(c) {
-      const unit = c.scope === "partial" ? 20000 : 30000;
-      return [
+      const unit = CONFIG.overhead[c.scope === "partial" ? "partial" : "full"];
+      const out = [
         line(
           "공사중 필요한 공과잡비",
           c.scope === "partial" ? "부분 시공 최소분" : "현장 관리·잡비",
@@ -844,6 +1001,19 @@ export const stages = [
           unit,
         ),
       ];
+      if (c.region === "other") {
+        out.push(
+          line(
+            "지방 출장·경비",
+            "경남·경북 등 타지역",
+            1,
+            "식",
+            CONFIG.travel,
+            "지역·현장 여건에 따라 실비 조정",
+          ),
+        );
+      }
+      return out;
     },
   },
 ];
@@ -866,10 +1036,13 @@ export function extraAmount(extra, input = {}) {
   const ctx = {
     area,
     gi,
+    gf: gradeFactor(gi),
     rooms: Math.min(5, Math.max(1, Math.round(Number(input.rooms) || 3))),
     baths: Math.min(3, Math.max(1, Math.round(Number(input.baths) || 1))),
     scope: input.scope === "partial" ? "partial" : "full",
+    region: input.region === "other" ? "other" : "busan",
     counts: input.counts || {},
+    picked: processes.map((p) => p.key).filter((k) => (input.processes || []).includes(k)),
     has: (k) => k === def.key,
   };
   return stage.add(ctx).reduce((sum, l) => sum + l.amount, 0);
@@ -966,15 +1139,19 @@ function normalize(input = {}) {
   const picked = processes
     .map((p) => p.key)
     .filter((k) => (input.processes || []).includes(k));
-  const chosen = extras.map((e) => e.key).filter((k) => (input.extras || []).includes(k));
+  const chosen = [...extras.map((e) => e.key), ...furnitureKeys].filter((k) =>
+    (input.extras || []).includes(k),
+  );
   return {
     area,
     m2: formatM2(area),
     gi,
+    gf: gradeFactor(gi),
     building,
     rooms,
     baths,
     scope,
+    region: input.region === "other" ? "other" : "busan",
     picked,
     chosen,
     counts: input.counts || {},
@@ -993,9 +1170,12 @@ export function quote(input = {}) {
   const ctx = {
     area: meta.area,
     gi: meta.gi,
+    gf: meta.gf,
     rooms: meta.rooms,
     baths: meta.baths,
     scope: meta.scope,
+    region: meta.region,
+    picked: meta.picked,
     counts: meta.counts,
     has,
   };
@@ -1007,7 +1187,7 @@ export function quote(input = {}) {
     const lines = [
       ...(baseOn && stage.base ? stage.base(ctx) : []),
       ...(stage.add ? stage.add(ctx) : []),
-    ].filter((l) => l.amount !== 0 && l.qty > 0);
+    ].filter((l) => l.info || (l.amount !== 0 && l.qty > 0));
     return {
       no: stage.no,
       key: stage.key,
@@ -1061,6 +1241,24 @@ export function quote(input = {}) {
       };
     });
 
+  const furnitureRows = furnitureOptions
+    .filter((o) => has(o.key))
+    .map((o) => {
+      const count = o.max ? extraCount(o, meta.counts) : 1;
+      const amount = furnitureAmount(o, meta.counts);
+      return {
+        key: o.key,
+        label: o.label,
+        stage: 12,
+        count,
+        unit: o.unit,
+        amount,
+        detail: o.max
+          ? `${count}조 × ${(amount / count / MAN).toLocaleString("ko-KR")}만 원`
+          : o.note,
+      };
+    });
+
   const summary = {
     area: meta.area,
     m2: meta.m2,
@@ -1068,12 +1266,17 @@ export function quote(input = {}) {
     buildingFactor: meta.building.factor,
     grade: grades[meta.gi].key,
     gradeIndex: meta.gi,
+    gradeRate: CONFIG.gradeRates[grades[meta.gi].key],
     rooms: meta.rooms,
     baths: meta.baths,
     scope: meta.scope,
+    region: meta.region,
     processes: meta.picked,
-    extras: meta.chosen,
-    counts: Object.fromEntries(extraRows.filter((r) => r.unit).map((r) => [r.key, r.count])),
+    extras: meta.chosen.filter((k) => !furnitureKeys.includes(k)),
+    furniture: furnitureKeys.filter((k) => meta.chosen.includes(k)),
+    counts: Object.fromEntries(
+      [...extraRows, ...furnitureRows].filter((r) => r.unit).map((r) => [r.key, r.count]),
+    ),
     style: meta.style,
   };
   const period = duration(summary);
@@ -1083,6 +1286,7 @@ export function quote(input = {}) {
     activeGroups: groups.filter((g) => g.active),
     summaryRows: groups.filter((g) => g.active).map((g) => ({ no: g.no, label: g.label, amount: g.amount })),
     extraRows,
+    furnitureRows,
     subtotal,
     factor: {
       key: "buildingFactor",
@@ -1094,7 +1298,7 @@ export function quote(input = {}) {
     total: subtotal,
     korean: koreanAmount(subtotal),
     duration: period,
-    warranty: WARRANTY,
+    warranty: { ...WARRANTY, label: CONFIG.warranty },
     meta: summary,
   };
 }

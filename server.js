@@ -2,7 +2,14 @@ import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
-import { buildings, grades, processes, extras, quote } from "./src/model.js";
+import {
+  buildings,
+  grades,
+  processes,
+  extras,
+  furnitureOptions,
+  quote,
+} from "./src/model.js";
 const app = express(),
   dir = process.env.DATA_DIR || "data";
 mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -32,6 +39,7 @@ app.post(
       rooms,
       baths,
       scope,
+      region,
       processes: chosenProcesses,
       extras: chosenExtras,
       counts: chosenCounts,
@@ -41,7 +49,7 @@ app.post(
       Array.isArray(list) &&
       list.length <= allowed.length &&
       list.every((k) => allowed.includes(k));
-    const countable = extras.filter((e) => e.max);
+    const countable = [...extras, ...furnitureOptions].filter((e) => e.max);
     const validCounts = (c) =>
       c === undefined ||
       (!!c &&
@@ -69,8 +77,12 @@ app.post(
       !buildings.some((b) => b.key === building) ||
       !grades.some((g) => g.key === grade) ||
       !["full", "partial"].includes(scope) ||
+      (region !== undefined && !["busan", "other"].includes(region)) ||
       !validKeys(chosenProcesses, processes.map((p) => p.key)) ||
-      !validKeys(chosenExtras, extras.map((e) => e.key)) ||
+      !validKeys(chosenExtras, [
+        ...extras.map((e) => e.key),
+        ...furnitureOptions.map((o) => o.key),
+      ]) ||
       !validCounts(chosenCounts) ||
       !Number.isInteger(style) ||
       style < 0 ||
@@ -89,6 +101,7 @@ app.post(
       rooms,
       baths,
       scope,
+      region,
       processes: chosenProcesses,
       extras: chosenExtras,
       counts: chosenCounts || {},
@@ -100,6 +113,7 @@ app.post(
         rooms,
         baths,
         scope,
+        region,
         processes: chosenProcesses,
         extras: chosenExtras,
         counts: chosenCounts,
