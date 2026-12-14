@@ -1069,7 +1069,7 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .adminPanel .adm input{width:6.2em;margin:0;border:1px solid #ddd;border-radius:8px;padding:.4em .5em;text-align:right;font-weight:750;color:#25206a;background:#fff;font-size:1em}
 .adminPanel .adm input[type=text]{flex:1 1 100%;width:auto;text-align:left;font-weight:600;color:#22222a}
 .adminPanel .adm.wide{flex-wrap:wrap}
-.adminPanel .adm em{width:2.6em;flex:none;font-style:normal;font-size:.86em;color:#6a6a76}
+.adminPanel .adm em{width:auto;height:auto;flex:none;display:inline;margin:0;padding:0;background:none;border-radius:0;font-style:normal;font-size:.8em;line-height:1;color:#6a6a76}
 .adminPanel .admBtns{display:grid;grid-template-columns:1fr 1fr;gap:.4em;margin-top:.2em}
 .adminMsg{margin:0;min-height:1.2em;font-size:.86em;color:#25206a;font-weight:700}
 .qs-info td{color:#55555f;font-style:italic;background:#fafafa}

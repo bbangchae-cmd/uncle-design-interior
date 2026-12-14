@@ -446,7 +446,7 @@ ${g.featured ? '<em class="badge">기본 추천</em>' : ""}
 function extraRow(e) {
   const on = state.extras.includes(e.key);
   const n = countOf(e);
-  const price = `+${(amountOf(e) / 10000).toLocaleString("ko-KR")}만`;
+  const price = `+${Math.round(amountOf(e) / 10000).toLocaleString("ko-KR")}만`;
   const card = `<button type="button" class="extra${on ? " chosen" : ""}" data-do="extra-${e.key}">
 ${I(e.icon)}<span class="exText"><strong>${e.label}</strong><small>${e.note}</small></span>
 <span class="exPrice">${price}${e.max ? " /" + e.unit : ""}</span></button>`;
@@ -614,7 +614,7 @@ function paint() {
     const o = optionOf(key);
     const price = el.querySelector(".exPrice");
     if (o && price)
-      price.textContent = `+${(amountOf(o) / 10000).toLocaleString("ko-KR")}만${o.max ? " /" + o.unit : ""}`;
+      price.textContent = `+${Math.round(amountOf(o) / 10000).toLocaleString("ko-KR")}만${o.max ? " /" + o.unit : ""}`;
   });
   document.querySelectorAll("[data-do^='area-']").forEach((el) => {
     el.classList.toggle("chosen", el.dataset.do === "area-" + state.area);
@@ -1171,7 +1171,7 @@ let adminPass = "";
 
 async function readRemoteConfig() {
   try {
-    const res = await fetch(WORKER + "/config", { cache: "no-store" });
+    const res = await fetch(`${WORKER}/config?t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return null;
     const data = await res.json();
     return data?.config || null;
