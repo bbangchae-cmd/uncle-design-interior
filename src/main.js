@@ -772,10 +772,12 @@ function saveQuotePng() {
   const PAD = 44;
   const TW = W - PAD * 2;
   const COL = [0.30, 0.19, 0.08, 0.07, 0.13, 0.15, 0.08];
-  const X = COL.reduce((acc, v) => {
-    acc.push((acc[acc.length - 1] || 0) + v);
-    return acc;
-  }, [PAD]);
+  let accCol = 0;
+  const X = COL.map((v) => {
+    const x = PAD + accCol * TW;
+    accCol += v;
+    return x;
+  });
   const CW = COL.map((v) => TW * v);
   const HEAD = 58;
   const PROC = 42;
@@ -988,11 +990,10 @@ function copyQuoteText() {
 function consult() {
   const q = quoteData();
   const txt = summaryText(q);
-  copyText(txt);
   show(
     "방문 실측 · 무료 상담",
     `<div class="consult">
-<p class="copyDone">${I("check")}견적 내용이 복사되었습니다. 바로 붙여넣기 하세요.</p>
+<p class="copyDone" id="copyDone">${I("check")}견적 내용을 복사하고 있습니다…</p>
 <h4>${metaLine(q.meta)}<br>합계금액 (VAT별도) ${won(q.total)} · ${q.duration.label}</h4>
 <label class="copyLabel" for="copyBox">복사된 견적 요약</label>
 <textarea id="copyBox" class="copyBox" rows="7" readonly>${esc(txt)}</textarea>
@@ -1005,6 +1006,14 @@ ${B("download", "상세 견적서 먼저 저장", "file-text", "wide")}
 ${contact}
 </div>`,
   );
+  copyText(txt).then((ok) => {
+    const el = $("#copyDone");
+    if (!el) return;
+    el.innerHTML = ok
+      ? `${I("check")}견적 내용이 복사되었습니다. 바로 붙여넣기 하세요.`
+      : `${I("check")}아래 견적 요약을 길게 눌러 복사한 뒤 붙여넣기 하세요.`;
+    draw();
+  });
 }
 
 function baDetail(i) {
