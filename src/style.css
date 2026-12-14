@@ -901,3 +901,150 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 @media print{
   .caseBlock,.steps,.asideSub{display:none!important}
 }
+
+/* ═══════════ 실제 견적서 양식 (14개 공정) ═══════════ */
+.sheetDialog{width:min(1080px,96vw);padding:22px}
+.quote-sheet{border:0;padding:0;margin:0 0 16px;background:#fff;color:#15151b;font-size:13px}
+.qs-title{font-size:30px;font-weight:800;letter-spacing:.35em;text-align:center;margin:6px 0 18px;padding-left:.35em}
+.qs-head{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;border:0;padding:0;margin:0 0 12px;flex-wrap:wrap}
+.qs-info{flex:1 1 320px;min-width:260px}
+.qs-date{font-size:14px;font-weight:700;border-bottom:1px solid #22222a;padding-bottom:6px;margin-bottom:12px;letter-spacing:0}
+.qs-site{font-size:15px;font-weight:700;text-align:center;border-bottom:1px solid #22222a;padding-bottom:6px;margin-bottom:10px}
+.qs-line{font-size:12.5px;color:#33333d;margin:2px 0;line-height:1.5}
+.qs-say{margin:10px 0 0;font-size:12.5px;color:#33333d}
+.qs-sup{border-collapse:collapse;flex:0 0 46%;min-width:300px;font-size:12px}
+.qs-sup th,.qs-sup td{border:1px solid #2a2a33;padding:5px 7px;text-align:left;font-weight:500}
+.qs-sup th{background:#f2f2f6;font-weight:700;white-space:nowrap;width:52px}
+.qs-sup-mark{background:#f2f2f6;text-align:center!important;font-weight:700;line-height:1.45;width:30px;letter-spacing:.1em;font-size:11px}
+.qs-sup .qs-th{width:40px;text-align:center}
+.qs-sum{display:flex;align-items:center;gap:10px;border:1px solid #9aa2b5;background:#eef1f7;padding:9px 12px;font-size:13px;margin-bottom:10px}
+.qs-sum span{font-weight:700;white-space:nowrap}
+.qs-sum strong{flex:1;text-align:center;font-size:15px;font-weight:800;letter-spacing:.02em}
+.qs-sum b{font-size:16px;font-weight:800;white-space:nowrap}
+.qs-table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed;margin-bottom:14px}
+.qs-table th,.qs-table td{border:1px solid #9a9aa8}
+.qs-table thead th{border:1px solid #2a2a33;background:#dcdce4;padding:5px 4px;font-weight:700;font-size:11.5px;line-height:1.35;text-align:center}
+.qs-table thead th em{display:block;font-size:9.5px;font-style:normal;font-weight:600;letter-spacing:.02em;color:#4a4a56}
+.qs-table td{border:1px solid #c3c3ce;padding:4px 6px;height:23px;word-break:keep-all;overflow-wrap:anywhere;vertical-align:middle}
+.qs-table .c-desc{width:27%}
+.qs-table .c-spec{width:19%}
+.qs-table .c-qty{width:8%}
+.qs-table .c-unit{width:7%}
+.qs-table .c-price{width:13%}
+.qs-table .c-amt{width:15%}
+.qs-table .c-rem{width:11%}
+.qs-table td.c{text-align:center}
+.qs-table td.r{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.qs-table td.l{text-align:left}
+.qs-table td.spec{color:#4a4a56;font-size:11.5px}
+.qs-table td.rem{color:#b3271f;font-size:11px}
+.qs-band td{background:#f6f6f9;text-align:center;font-weight:700;letter-spacing:.3em}
+.qs-band2 td{font-weight:700;letter-spacing:.14em}
+.qs-grand td{background:#eef2e8;font-weight:800}
+.qs-detail{margin-bottom:10px;break-inside:avoid}
+.qs-proc td{background:#ffff00;font-weight:800;font-size:12.5px;letter-spacing:.02em;padding:5px 8px}
+.qs-sub td{background:#e2efd3;font-weight:800}
+.qs-period{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px}
+.qs-period div{border:1px solid #c3c3ce;border-radius:8px;padding:9px 12px;background:#fafaff}
+.qs-period span{display:block;font-size:11px;font-weight:700;color:#55555f}
+.qs-period strong{display:block;font-size:15px;font-weight:800;color:#1d2540;margin:2px 0}
+.qs-period small{font-size:10.5px;color:#6a6a76}
+.qs-foot{font-size:11px;color:#55555f;line-height:1.6;border-top:1px solid #dcdce4;padding-top:8px}
+.qs-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.qs-actions .wide{grid-column:1/-1}
+@media(max-width:740px){
+  .sheetDialog{width:96vw;padding:12px}
+  .qs-title{font-size:22px}
+  .qs-table{font-size:10.5px;min-width:0}
+  .qs-table td{padding:3px 3px;height:auto}
+  .qs-table thead th{font-size:9.5px;padding:3px 1px}
+  .qs-table thead th em{font-size:8px}
+  .qs-sum{flex-wrap:wrap;gap:4px;font-size:11.5px}
+  .qs-sum strong{width:100%;order:3;text-align:left;font-size:13px}
+  .qs-sup{font-size:10.5px;min-width:0;flex:1 1 100%}
+  .qs-period{grid-template-columns:1fr}
+}
+
+/* ═══════════ 예상 공사 기간 · A/S 배지 ═══════════ */
+.badges{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 4px}
+.badgeCard{border:1px solid #dcdce8;border-radius:10px;padding:8px 9px;background:#fafaff}
+.badgeCard .badgeK{display:block;font-size:.72em;font-weight:700;color:#5b5b70;letter-spacing:.02em}
+.badgeCard strong{display:block;font-size:1.02em;font-weight:800;color:#1d2540;margin:1px 0}
+.badgeCard small{display:block;font-size:.7em;color:#6a6a76;line-height:1.3}
+.noB{display:inline-grid;place-items:center;width:1.45em;height:1.45em;border-radius:50%;background:#ececf6;color:#3b3b7a;font-size:.72em;font-weight:800;margin-right:.4em;vertical-align:middle}
+@media(max-width:740px){.badges{grid-template-columns:1fr 1fr;gap:6px}.badgeCard{padding:6px 7px}}
+
+/* ═══════════ Before & After 비교 슬라이더 ═══════════ */
+.baBlock{margin-top:.9vw;background:#f7f7fa;border-radius:14px;padding:.85em .95em}
+.baHint{font-size:.8em;font-weight:700;color:#3b3b7a;background:#ececf6;border-radius:999px;padding:.25em .7em}
+.baGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55em}
+.baCard{background:#fff;border:1px solid #ececf2;border-radius:12px;overflow:hidden}
+.baFrame{position:relative;aspect-ratio:16/11;overflow:hidden;background:#e9e9ef;user-select:none;touch-action:pan-y}
+.baFrame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.baAfter{clip-path:inset(0 calc(100% - var(--pos) * 1%) 0 0)}
+.baHandle{position:absolute;top:0;bottom:0;left:calc(var(--pos) * 1%);width:2px;background:#fff;box-shadow:0 0 6px #0006;transform:translateX(-1px);pointer-events:none}
+.baHandle:after{content:"";position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#fff;box-shadow:0 2px 10px #0004;border:2px solid #25263b}
+.baTag{position:absolute;bottom:8px;font-size:9.5px;font-weight:800;letter-spacing:.08em;color:#fff;background:#171615b0;border-radius:6px;padding:.25em .55em;pointer-events:none}
+.baTag.before{left:8px}
+.baTag.after{right:8px;background:#2a4d2acc}
+.baRange{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;-webkit-appearance:none;appearance:none;background:transparent}
+.baRange::-webkit-slider-thumb{-webkit-appearance:none;width:44px;height:100%}
+.baBody{padding:.5em .6em .55em;display:flex;flex-direction:column;gap:.15em}
+.baBody strong{font-size:.88em;line-height:1.3}
+.baMore{margin-top:.4em;font-size:.78em;padding:.4em .5em;border-radius:8px;justify-content:space-between;width:100%}
+.baMore svg{width:1em;height:1em}
+.baNote{margin:.6em 0 0;font-size:.76em;color:#6a6a76;line-height:1.45}
+.largeFrame{aspect-ratio:16/9;border-radius:10px}
+.baDialog .baFrame{margin:6px 0 14px}
+.baCols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.baCols h4{border:0;box-shadow:none;padding:0;margin:0 0 6px;font-size:.95em}
+.baList{margin:0;padding-left:1.15em;font-size:.86em;line-height:1.65;color:#3b3b45}
+.baList.after{color:#1f4d2a}
+.baSpec{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:.84em}
+.baSpec div{background:#f7f7fa;border-radius:8px;padding:7px 9px;display:flex;flex-direction:column;gap:2px}
+.baSpec strong{font-size:.92em;color:#3b3b7a}
+.baDialog .btn{display:block;text-align:center;margin-top:12px;text-decoration:none;padding:.7em;border:1px solid #ddd;border-radius:9px;font-weight:700}
+@media(max-width:1250px){.baGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
+@media(max-width:900px){.baGrid{grid-template-columns:1fr 1fr}}
+@media(max-width:740px){
+  .baBlock{margin-top:10px;padding:10px}
+  .baGrid{grid-template-columns:1fr;gap:8px}
+  .baBody strong{font-size:12px}
+  .baHint{font-size:11px}
+  .baCols{grid-template-columns:1fr}
+  .baSpec{grid-template-columns:1fr}
+}
+
+/* ═══════════ 원클릭 상담 ═══════════ */
+.consult .copyDone{display:flex;align-items:center;gap:.4em;background:#eef7ee;color:#1f4d2a;border-radius:9px;padding:9px 11px;font-weight:750;font-size:.95em;margin:0 0 12px}
+.consult .copyDone svg{width:1.1em;height:1.1em;background:#2a4d2a;color:#fff;border-radius:50%;padding:.15em}
+.copyLabel{display:block;font-size:.8em;font-weight:700;color:#5b5b70;margin:0 0 4px}
+.copyBox{font-size:.82em;line-height:1.5;background:#f7f7fa;border:1px solid #dcdce8;border-radius:9px;padding:10px;resize:vertical;font-family:inherit;margin:0 0 12px;white-space:pre-wrap}
+.consultBtns{display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0}
+.consultBtns .btn{display:flex;align-items:center;justify-content:center;padding:.85em;border-radius:10px;font-weight:800;text-decoration:none;border:1px solid #ccc;font-size:1.02em}
+.consultBtns .btn.dark{background:#2b2b30;color:#fff;border-color:#2b2b30}
+.consult .contact{justify-content:flex-start;font-size:.82em;border-top:1px solid #eee;padding-top:10px;margin-top:6px}
+.consult h4{font-size:1em}
+
+/* ═══════════ 인쇄 (A4) ═══════════ */
+@page{size:A4 portrait;margin:10mm}
+@media print{
+  html,body{background:#fff!important;margin:0!important;padding:0!important}
+  body>*:not(dialog){display:none!important}
+  dialog{position:static!important;display:block!important;width:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;margin:0!important;overflow:visible!important;background:#fff!important}
+  dialog::backdrop{display:none!important;background:none!important}
+  dialog>h2,dialog>.close,.qs-actions,.caseBlock,.baBlock,.asideSub{display:none!important}
+  .quote-sheet{border:0!important;padding:0!important;margin:0!important;font-size:10.5px!important}
+  .qs-title{font-size:23px!important;margin:0 0 10px!important}
+  .qs-table{font-size:10px!important;margin-bottom:8px!important}
+  .qs-table thead th{font-size:9px!important;padding:3px 2px!important}
+  .qs-table thead th em{font-size:7.5px!important}
+  .qs-table td{padding:2.5px 4px!important;height:auto!important}
+  .qs-detail{break-inside:avoid;page-break-inside:avoid}
+  .qs-table tr{break-inside:avoid;page-break-inside:avoid}
+  .qs-table thead{display:table-header-group}
+  .qs-band,.qs-band2,.qs-proc,.qs-sub,.qs-grand,.qs-table thead th,.qs-sum,.qs-sup th,.qs-sup-mark,.qs-period div{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+  .qs-period{grid-template-columns:1fr 1fr;margin:8px 0!important}
+  .qs-foot{font-size:9px!important}
+  .sheetDialog{width:100%!important;padding:0!important}
+}
