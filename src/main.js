@@ -173,22 +173,17 @@ const cases = [
   },
 ];
 
-// 공사 전 / 후 비교 (모두 사이트에 포함된 로컬 이미지)
-const beforeAfter = [
+// 시공 완료 현장 갤러리 (실제 시공 완료 실사 + 적용 자재)
+const showcases = [
   {
     id: "kitchen",
     name: "반여동 센텀롯데캐슬 2차",
     room: "주방 · 식당",
     areaLabel: "30평대 · 전체 올수리",
-    before: "./ba-before-kitchen.webp",
-    after: "./s1-kitchen.webp",
-    beforePoints: [
-      "90년대 우드 상부장과 변색된 도어",
-      "300각 벽타일 · 어두운 형광 조명",
-      "노후 수전과 좁은 동선",
-    ],
-    afterPoints: [
-      "예림 포그그레이 주방가구 + 오로라블랑 상판",
+    photo: "./s1-kitchen.webp",
+    headline: "예림 포그그레이 주방가구 · 오로라블랑 상판",
+    points: [
+      "예림 포그그레이 주방가구 + 오로라블랑 인조대리석 상판",
       "600×600 포쉐린 벽타일 · T5 간접조명",
       "아일랜드 식탁으로 동선 확장",
     ],
@@ -199,20 +194,16 @@ const beforeAfter = [
       ["조명", "2인치 다운라이트 · T5 간접조명"],
       ["바닥", "구정마루 마블러스젠 600×600"],
     ],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224353211963",
   },
   {
     id: "bath",
     name: "하단 SK뷰",
     room: "욕실",
     areaLabel: "30평대 · 욕실 2개",
-    before: "./ba-before-bath.webp",
-    after: "./s1-bath.webp",
-    beforePoints: [
-      "오염된 줄눈과 들뜬 300각 타일",
-      "노후 양변기 · 누수 흔적",
-      "환기 부족으로 곰팡이 발생",
-    ],
-    afterPoints: [
+    photo: "./s1-bath.webp",
+    headline: "아덱스 도막방수 · 600×600 포쉐린 타일",
+    points: [
       "아메리칸스탠다드 양변기·세면대 교체",
       "아덱스 도막방수 + 600×600 타일",
       "휴젠트 2.5 환풍기 · 유광천장 마감",
@@ -224,20 +215,16 @@ const beforeAfter = [
       ["타일", "600×600 포쉐린"],
       ["환기", "휴젠트 2.5"],
     ],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224093025017",
   },
   {
     id: "bedroom",
     name: "물금 양산 대방노블랜드 7차",
     room: "안방",
     areaLabel: "20평대 · 도배·바닥",
-    before: "./ba-before-bedroom.webp",
-    after: "./s1-bedroom.webp",
-    beforePoints: [
-      "1990년대 꽃무늬 벽지",
-      "긁힌 강화마루 · 들뜬 걸레받이",
-      "오래된 커튼과 조명",
-    ],
-    afterPoints: [
+    photo: "./s1-bedroom.webp",
+    headline: "LX 디아망 실크 벽지 · 구정마루 마블러스젠",
+    points: [
       "LX 디아망 실크 벽지 (회벽화이트)",
       "구정마루 마블러스젠 600×600",
       "영림 PS170 몰딩·걸레받이 마감",
@@ -249,7 +236,20 @@ const beforeAfter = [
       ["걸레받이", "영림 ps170 30*9"],
       ["도어", "예림 ps170 무광 ABS도어"],
     ],
+    url: "https://m.blog.naver.com/PostView.naver?blogId=ffffixus&logNo=224210789049",
   },
+];
+
+// 갤러리 하단 대표 적용 자재 요약
+const keyMaterials = [
+  ["벽지", "LX 디아망 실크"],
+  ["주방가구", "예림 포그그레이"],
+  ["상판", "오로라블랑"],
+  ["바닥", "구정마루 마블러스젠"],
+  ["타일", "600×600 포쉐린"],
+  ["도기", "아메리칸스탠다드"],
+  ["방수", "아덱스 도막방수"],
+  ["몰딩", "영림 PS170"],
 ];
 
 const faq = [
@@ -462,27 +462,30 @@ ${I(e.icon)}<span class="exText"><strong>${e.label}</strong><small>${e.note}</sm
   }</div>`;
 }
 
-function beforeAfterHTML() {
-  return `<div class="baBlock" id="ba">
-<div class="caseHead"><h3>Before &amp; After 실제 시공 비교</h3>
-<span class="baHint">슬라이더를 좌우로 움직여 보세요</span></div>
-<p class="caseSub">집고치는삼촌이 시공한 현장의 공사 전·후 모습입니다. 카드를 누르면 사용 자재 스펙까지 볼 수 있습니다.</p>
-<div class="baGrid">${beforeAfter
+function galleryHTML() {
+  return `<div class="workBlock" id="work">
+<div class="caseHead"><h3>시공 완료 현장 갤러리</h3>
+<a href="https://m.blog.naver.com/ffffixus" target="_blank" rel="noopener noreferrer">블로그 전체 보기 ${I("chevron-right")}</a></div>
+<p class="caseSub">집고치는삼촌이 시공을 마친 현장의 완료 실사입니다. 사진을 누르면 공간별 마감 포인트와 실제 적용한 자재 스펙을 함께 볼 수 있습니다.</p>
+<div class="workGrid">${showcases
     .map(
-      (b, i) => `<div class="baCard">
-<div class="baFrame" style="--pos:50">
-<img class="baBefore" alt="${b.name} ${b.room} 공사 전" src="${b.before}">
-<img class="baAfter" alt="${b.name} ${b.room} 공사 후" src="${b.after}">
-<span class="baTag before">BEFORE</span><span class="baTag after">AFTER</span>
-<div class="baHandle" aria-hidden="true"></div>
-<input type="range" class="baRange" min="0" max="100" value="50" step="1" aria-label="${b.name} ${b.room} 공사 전후 비교">
-</div>
-<div class="baBody"><strong>${b.name}</strong><span class="caseMeta">${b.room} · ${b.areaLabel}</span>
-${B("ba-" + i, "사례 자세히 보기 " + I("chevron-right"), "", "baMore")}</div>
-</div>`,
+      (w, i) => `<article class="workCard">
+<button type="button" class="workFig" data-do="work-${i}" aria-label="${w.name} ${w.room} 자재 스펙 보기">
+<img alt="${w.name} ${w.room} 시공 완료 실사" src="${w.photo}" loading="lazy"><span class="workRoom">${w.room}</span></button>
+<div class="workBody"><strong>${w.name}</strong><span class="caseMeta">${w.areaLabel}</span>
+<div class="workChips">${w.materials
+        .slice(0, 3)
+        .map(([, v]) => `<span>${v}</span>`)
+        .join("")}</div>
+<div class="workLinks">${B("work-" + i, "자재 스펙" + I("chevron-right"), "", "workMore")}<a href="${w.url}" target="_blank" rel="noopener noreferrer">후기 보기</a></div>
+</div></article>`,
     )
     .join("")}</div>
-<p class="baNote">※ 공사 전 사진은 현장 상태를 알기 쉽게 재현한 이미지이며, 공사 후 사진은 실제 시공 분위기를 담은 이미지입니다.</p>
+<div class="workSpec"><h4>대표 적용 자재</h4>
+<div class="workSpecGrid">${keyMaterials
+    .map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`)
+    .join("")}</div>
+<p class="workNote">※ 완료 실사는 실제 시공 현장 사진이며, 자재는 등급·현장 조건에 따라 상담에서 색상·모델을 확정합니다.</p></div>
 </div>`;
 }
 
@@ -493,7 +496,7 @@ function simHTML() {
 <div class="thumbs">${roomNames
     .map((name, i) => (room === i ? "" : B("room-" + i, photo(i) + "<span>" + name + "</span>")))
     .join("")}</div>
-${beforeAfterHTML()}
+${galleryHTML()}
 <div class="caseBlock" id="cases">${casesInner()}</div></section>`;
 }
 
@@ -596,7 +599,6 @@ function render() {
     `<div class="bar" id="bar">${barHTML(q)}</div>`;
   draw();
   bindArea();
-  bindBA();
   bindSheet();
 }
 
@@ -654,15 +656,6 @@ function bindArea() {
   }
 }
 
-function bindBA() {
-  document.querySelectorAll(".baRange").forEach((r) => {
-    const frame = r.closest(".baFrame");
-    const sync = () => frame.style.setProperty("--pos", r.value);
-    r.oninput = sync;
-    sync();
-  });
-}
-
 function bindSheet() {
   const sel = $("#compareStyle");
   const grid = $("#cGrid");
@@ -683,7 +676,6 @@ function show(title, body, large = false, extraClass = "") {
   draw();
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
-  bindBA();
   bindSheet();
 }
 
@@ -1076,31 +1068,23 @@ ${contact}
   });
 }
 
-function baDetail(i) {
-  const b = beforeAfter[i];
-  if (!b) return;
+function workDetail(i) {
+  const w = showcases[i];
+  if (!w) return;
   show(
-    `${b.name} · ${b.room}`,
-    `<p class="baMeta">${b.areaLabel}</p>
-<div class="baFrame largeFrame" style="--pos:50">
-<img class="baBefore" alt="${b.name} ${b.room} 공사 전" src="${b.before}">
-<img class="baAfter" alt="${b.name} ${b.room} 공사 후" src="${b.after}">
-<span class="baTag before">BEFORE</span><span class="baTag after">AFTER</span>
-<div class="baHandle" aria-hidden="true"></div>
-<input type="range" class="baRange" min="0" max="100" value="50" step="1" aria-label="${b.name} 공사 전후 비교">
-</div>
-<div class="baCols">
-<div><h4>공사 전</h4><ul class="baList before">${b.beforePoints.map((p) => `<li>${p}</li>`).join("")}</ul></div>
-<div><h4>공사 후</h4><ul class="baList after">${b.afterPoints.map((p) => `<li>${p}</li>`).join("")}</ul></div>
-</div>
+    `${w.name} · ${w.room}`,
+    `<p class="workMeta">${w.areaLabel} · ${w.headline}</p>
+<div class="workShot"><img alt="${w.name} ${w.room} 시공 완료 실사" src="${w.photo}"></div>
+<h4>마감 포인트</h4>
+<ul class="workList">${w.points.map((p) => `<li>${p}</li>`).join("")}</ul>
 <h4>사용 자재 스펙</h4>
-<div class="baSpec">${b.materials
+<div class="workSpecBox">${w.materials
       .map(([k, v]) => `<div><strong>${k}</strong><span>${v}</span></div>`)
       .join("")}</div>
-<p class="baNote">※ 공사 전 사진은 현장 상태를 알기 쉽게 재현한 이미지입니다.</p>
-<a class="btn" href="https://m.blog.naver.com/ffffixus" target="_blank" rel="noopener noreferrer">블로그 후기 보기</a>`,
+<p class="workNote">※ 완료 실사는 실제 시공 현장 사진이며, 자재는 현장 상담에서 색상·모델을 확정합니다.</p>
+<a class="btn" href="${w.url}" target="_blank" rel="noopener noreferrer">블로그 후기 보기</a>`,
     true,
-    "baDialog",
+    "workDialog",
   );
 }
 
@@ -1365,8 +1349,8 @@ document.onclick = (e) => {
       : [...state.processes, key];
     return render();
   }
-  if (action.startsWith("ba-")) {
-    return baDetail(n);
+  if (action.startsWith("work-")) {
+    return workDetail(n);
   }
   if (action.startsWith("extra-")) {
     const key = action.slice(6);
