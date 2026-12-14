@@ -2,7 +2,7 @@ import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
-import { quote } from "./src/model.js";
+import { buildings, grades, processes, extras, quote } from "./src/model.js";
 const app = express(),
   dir = process.env.DATA_DIR || "data";
 mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -20,24 +20,49 @@ app.post(
   rateLimit({ windowMs: 60000, limit: 20 }),
   express.json({ limit: "12kb" }),
   (req, res) => {
-    const { name, phone, city, message, agree, area, style, selected, home } =
-      req.body || {};
+    const {
+      name,
+      phone,
+      city,
+      message,
+      agree,
+      building,
+      grade,
+      area,
+      rooms,
+      baths,
+      scope,
+      processes: chosenProcesses,
+      extras: chosenExtras,
+      style,
+    } = req.body || {};
+    const validKeys = (list, allowed) =>
+      Array.isArray(list) &&
+      list.length <= allowed.length &&
+      list.every((k) => allowed.includes(k));
     if (
-      ![name, city, home, phone].every(
+      ![name, city, phone].every(
         (s) => typeof s === "string" && s.trim() && s.length <= 80,
       ) ||
       typeof message !== "string" ||
       message.length > 1000 ||
       agree !== "on" ||
       !/^01[016789]\d{7,8}$/.test(phone) ||
-      ![area, style].every(Number.isInteger) ||
+      ![area, rooms, baths].every(Number.isInteger) ||
       area < 1 ||
-      area > 500 ||
+      area > 200 ||
+      rooms < 1 ||
+      rooms > 5 ||
+      baths < 1 ||
+      baths > 3 ||
+      !buildings.some((b) => b.key === building) ||
+      !grades.some((g) => g.key === grade) ||
+      !["full", "partial"].includes(scope) ||
+      !validKeys(chosenProcesses, processes.map((p) => p.key)) ||
+      !validKeys(chosenExtras, extras.map((e) => e.key)) ||
+      !Number.isInteger(style) ||
       style < 0 ||
-      style > 5 ||
-      !Array.isArray(selected) ||
-      selected.length > 7 ||
-      !selected.every((i) => Number.isInteger(i) && i >= 0 && i < 7)
+      style > 5
     )
       return res.sendStatus(400);
     const details = {
@@ -46,11 +71,25 @@ app.post(
       city,
       message,
       agree,
-      home,
+      building,
+      grade,
       area,
+      rooms,
+      baths,
+      scope,
+      processes: chosenProcesses,
+      extras: chosenExtras,
       style,
-      selected,
-      ...quote({ area, style, selected }),
+      ...quote({
+        area,
+        building,
+        grade,
+        rooms,
+        baths,
+        scope,
+        processes: chosenProcesses,
+        extras: chosenExtras,
+      }),
     };
     res.json({
       id: db
