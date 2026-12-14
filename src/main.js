@@ -538,6 +538,45 @@ let room = 0;
 let mode = "survey";
 // 설문 단계: 1~4 = 질문, 5 = 결과 화면
 let step = 1;
+// 브라우저 뒤로가기로 되돌리는 중인지 (히스토리 중복 push 방지)
+let restoring = false;
+
+/* ---------------------------------------------------------------- 히스토리
+ * SPA 라서 단계·모드·모달을 옮겨도 URL 히스토리가 쌓이지 않으면
+ * 휴대폰 뒤로가기에서 사이트가 바로 닫힌다. 화면이 바뀔 때마다
+ * pushState 로 한 칸씩 쌓고, popstate 에서 그 상태로 되돌린다.
+ */
+function viewSnapshot(extra = {}) {
+  return { mode, step, d: 0, ...extra };
+}
+function pushView() {
+  if (restoring) return;
+  try {
+    history.pushState(viewSnapshot(), "", location.pathname + location.search);
+  } catch {
+    /* 히스토리를 못 쓰는 환경이면 그냥 넘어간다 */
+  }
+}
+function syncView() {
+  if (restoring) return;
+  try {
+    history.replaceState(viewSnapshot(), "", location.pathname + location.search);
+  } catch {
+    /* noop */
+  }
+}
+function applyView(s) {
+  restoring = true;
+  if (modal.open) modal.close();
+  mode = s && s.mode === "detail" ? "detail" : "survey";
+  step = Math.min(5, Math.max(1, Number(s && s.step) || 1));
+  render();
+  restoring = false;
+  if (mode === "survey") {
+    const el = step >= 5 ? $("#survey") : $("#survey");
+    el?.scrollIntoView({ behavior: "auto", block: "start" });
+  }
+}
 
 const quoteData = () => quote(state);
 const scopeLabel = (scope = state.scope) =>
@@ -560,6 +599,8 @@ const metaLine = (m) => {
 };
 
 function modeTabsHTML() {
+  // 손님 화면에는 방식 선택 탭을 두지 않는다(간편 설문 하나로 안내). 대표(관리자)만 전환한다.
+  if (!adminOn()) return "";
   const tab = (key, label, sub) =>
     `<button type="button" class="modeBtn${mode === key ? " on" : ""}" data-do="mode-${key}" role="tab" aria-selected="${mode === key}">
 <strong>${label}</strong><small>${sub}</small></button>`;
@@ -951,7 +992,7 @@ function surveyHTML() {
 <p class="svSub">${sub}</p>
 <div class="svBody">${body}</div>
 <div class="svFoot">${step > 1 ? B("sv-prev", "이전", "arrow-left", "svPrev") : "<span></span>"}
-<small class="svHelp">${step < 4 ? "고른 조건은 상세 견적 모드와 실시간으로 공유됩니다." : "실링팬 대수·붙박이장 조 수는 상세 견적 모드에서 더 조절할 수 있습니다."}</small>
+<small class="svHelp">${step < 4 ? "고른 조건은 마지막 예상 견적에 바로 반영됩니다." : "다음 화면에서 예상 견적을 확인할 수 있습니다."}</small>
 ${step < 4 ? B("sv-next", "다음 단계", "arrow-right", "dark svNext") : B("sv-result", "예상 견적 보기", "arrow-right", "dark svNext")}</div>
 </section>`;
 }
@@ -981,14 +1022,14 @@ function svResultHTML() {
     ...q.furnitureRows.map((f) => `${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}`),
   ];
   return `<section class="survey svResult" id="survey">
-<div class="svHead"><div><div class="svKicker">간편 설문 결과</div><h2 class="svTitle">${m.building} ${m.area}평, 예상 견적이 나왔습니다</h2></div>
-<div class="svStepBadge">결과</div></div>
+<div class="svHead"><div><div class="svKicker">간편 설문 결과</div><h2 class="svTitle">${m.building} ${m.area}평, 예상 견적이 나왔습니다</h2></div></div>
 ${svChipsHTML(m)}
 ${picked.length ? `<p class="svExtras">추가 선택 · ${picked.map(esc).join(" / ")}</p>` : ""}
 <div class="svHero">
 <div class="svHeroMain"><span class="svKicker">대표 인테리어 예상 총액</span><strong data-total>${won(q.total)}</strong><small>VAT 별도 · <span data-korean>${q.korean}</span></small></div>
 ${badgeHTML(q)}
 </div>
+<div class="svCtas">${B("consult", "무료 방문 실측 상담 신청", "headset", "dark action")}${adminOn() ? B("mode-detail", "공정별로 자세히 보기", "sliders-horizontal", "action") : ""}</div>
 ${adminOn() ? adminBreakdownHTML(q) : ""}
 <div class="svStack">
 <div class="svPanel svPanelWide"><h3>${I("list-checks")}포함 공정 &amp; 주요 적용 자재</h3>
@@ -997,9 +1038,9 @@ ${adminOn() ? adminBreakdownHTML(q) : ""}
 </div>
 ${materialPickerHTML()}
 <p class="notice svNotice">※ 상세 공정별 세부 견적서는 현장 방문 실측 및 전문 상담 후 제공됩니다.</p>
-<div class="svCtas">${B("consult", "원클릭 방문실측 상담 신청", "headset", "dark action")}${B("mode-detail", "상세 견적 모드로 미세 조정", "sliders-horizontal", "action")}</div>
-<p class="svRestart">${B("sv-restart", "설문 다시 하기")}</p>
+<p class="svRestart">${B("sv-restart", "처음부터 다시 고르기")}</p>
 ${galleryHTML()}
+<div class="svSticky"><span class="svStickyTotal"><small>예상 견적 · VAT 별도</small><strong data-total>${won(q.total)}</strong></span><button type="button" class="dark" data-do="consult">무료 상담 신청</button></div>
 </section>`;
 }
 
@@ -1100,6 +1141,14 @@ function show(title, body, large = false, extraClass = "") {
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
   bindSheet();
+  // 뒤로가기로 닫을 수 있게 히스토리에 한 칸 남긴다
+  if (!restoring) {
+    try {
+      history.pushState(viewSnapshot({ d: 1 }), "", location.pathname + location.search);
+    } catch {
+      /* noop */
+    }
+  }
 }
 
 function summaryText(q) {
@@ -1576,8 +1625,8 @@ function menu() {
   show(
     "집고치는삼촌",
     '<div class="stack">' +
-      B("mode-survey", "간편 설문 견적") +
-      B("scroll-calc", "상세 견적 계산기") +
+      B("mode-survey", "1분 예상 견적") +
+      B("scroll-calc", "견적 자세히 계산하기") +
       B("scroll-cases", "시공 사례") +
       B("consult", "상담 신청") +
       (adminOn() ? B("download", "상세 견적서 (관리자 전용)") : "") +
@@ -1946,40 +1995,48 @@ document.onclick = (e) => {
       modal.close();
       mode = "survey";
       step = 1;
+      syncView();
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     case "mode-survey":
       modal.close();
       mode = "survey";
+      pushView();
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     case "mode-detail":
       modal.close();
       mode = "detail";
+      pushView();
       render();
       return $("#calc")?.scrollIntoView({ behavior: "smooth", block: "start" });
     case "sv-next": {
       step = Math.min(4, step + 1);
+      pushView();
       render();
       const el = $("#survey");
       return el?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     case "sv-prev":
       step = Math.max(1, step - 1);
+      pushView();
       render();
       return $("#survey")?.scrollIntoView({ behavior: "smooth", block: "start" });
     case "sv-result":
       step = 5;
+      pushView();
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     case "sv-restart":
       step = 1;
+      pushView();
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     case "scroll-calc":
       modal.close();
       if (mode !== "detail") {
         mode = "detail";
+        pushView();
         render();
       }
       return $("#calc")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1987,6 +2044,7 @@ document.onclick = (e) => {
       modal.close();
       if (!$("#cases")) {
         mode = "detail";
+        pushView();
         render();
       }
       return $("#cases")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2080,7 +2138,25 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && modal.open) modal.close();
 });
 
+// 모달이 닫힐 때(ESC·배경·닫기 버튼) 쌓아 둔 히스토리 한 칸을 되돌린다
+modal.addEventListener("close", () => {
+  if (restoring) return;
+  if (history.state && history.state.d) {
+    try {
+      history.back();
+    } catch {
+      /* noop */
+    }
+  }
+});
+
+// 브라우저/폰 뒤로가기: 모달 닫기 → 결과→4→3→2→1 단계로 자연스럽게 되돌아간다
+window.addEventListener("popstate", (e) => {
+  applyView(e.state);
+});
+
 async function init() {
+  syncView();
   render();
   if (new URLSearchParams(location.search).get("admin") === "1") adminLogin();
   const remote = await readRemoteConfig();
