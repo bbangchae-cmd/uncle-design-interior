@@ -358,8 +358,9 @@ const matDeltaText = (delta) =>
 
 /** 다른 자재 골라보기: 오늘의집 인기 자재로 바꾸면 사양·견적이 즉시 바뀝니다. */
 function materialPickerHTML() {
+  const rows = quoteData().meta.materials;
   return `<div class="matPick" id="matPick"><h4>다른 자재 골라보기 <small>오늘의집 인기 자재</small></h4>
-${materialRows()
+${rows
     .map((row) => {
       const g = materialGroups.find((x) => x.key === row.key);
       return `<div class="mpRow"><div class="mpHead"><strong>${row.label}</strong><span>${row.changed ? esc(row.name) : "기본 자재 사용"} · ${row.count}${row.unit} 기준${row.applied ? "" : " · 이번 견적 미포함 공정"}</span></div>
