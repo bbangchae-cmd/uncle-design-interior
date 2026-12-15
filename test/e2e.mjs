@@ -7,7 +7,10 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-const ROOT = "/workspace/uncle-design-interior/dist";
+import { existsSync } from "node:fs";
+import worker from "../worker/worker.js";
+
+const ROOT = path.resolve(import.meta.dirname, "../dist");
 const WORKER = "https://uncle-design-ai.bbangchae.workers.dev";
 const ADMIN_PW = "0000";
 const MIME = {
@@ -52,7 +55,28 @@ const check = (name, ok, extra = "") => {
 };
 const wonToNum = (s) => Number(String(s).replace(/[^\d]/g, "")) || 0;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  executablePath: !existsSync(chromium.executablePath()) && existsSync("/usr/bin/chromium")
+    ? "/usr/bin/chromium" : undefined,
+});
+
+// 로컬 테스트는 실제 Worker 핸들러를 격리된 KV로 실행해 운영 의뢰·설정을 건드리지 않습니다.
+async function localWorker(ctx) {
+  const kv = new Map();
+  const env = { UNCLE_CONFIG: { get: (key) => kv.get(key), put: (key, value) => kv.set(key, value) } };
+  const dispatch = (url, init) => worker.fetch(new Request(url, init), env);
+  await ctx.route(WORKER + "/**", async (route) => {
+    const req = route.request();
+    const response = await dispatch(req.url(), {
+      method: req.method(), headers: req.headers(), body: req.postDataBuffer(),
+    });
+    await route.fulfill({
+      status: response.status, headers: Object.fromEntries(response.headers),
+      body: Buffer.from(await response.arrayBuffer()),
+    });
+  });
+  return dispatch;
+}
 
 async function suite(label, viewport) {
   const mobile = viewport.width < 500;
@@ -62,6 +86,7 @@ async function suite(label, viewport) {
     isMobile: mobile,
     hasTouch: mobile,
   });
+  const dispatch = live ? null : await localWorker(ctx);
   const page = await ctx.newPage();
   const errors = [];
   const bad = [];
@@ -676,10 +701,12 @@ async function suite(label, viewport) {
   check(`[${label}] 견적 의뢰 접수번호 발급`, !!inqId, inqDone.slice(0, 70));
   if (inqId) {
     // 테스트로 만든 의뢰는 바로 정리합니다(실제 의뢰만 남김).
-    const del = await page.request.delete(`${WORKER}/api/inquiries/${inqId}`, {
-      headers: { "X-Admin-Password": ADMIN_PW },
-    });
-    check(`[${label}] 테스트 의뢰 정리`, del.status() === 200, String(del.status()));
+    const url = WORKER + "/api/inquiries/" + inqId;
+    const headers = { "X-Admin-Password": ADMIN_PW };
+    const status = dispatch
+      ? (await dispatch(url, { method: "DELETE", headers })).status
+      : (await page.request.delete(url, { headers })).status();
+    check(`[${label}] 테스트 의뢰 정리`, status === 200, String(status));
   }
   await page.mouse.click(3, 3);
   await page.waitForTimeout(450);
@@ -951,7 +978,7 @@ async function suite(label, viewport) {
     (await page.locator(".modeTabs").count()) === 0 && (await page.locator("#adminPw").count()) === 0,
   );
 
-  /* ── 15-2. 상단 홈 버튼 · 맨 아래 고정 SNS 바 ── */
+  /* ── 15-2. 하단 중앙 홈 버튼 · 고정 SNS 바 ── */
   await fresh();
   const boxOf = (sel) =>
     page.evaluate((s) => {
@@ -972,10 +999,36 @@ async function suite(label, viewport) {
   const clash = (el, bar) =>
     !!el && el.disp !== "none" && el.h > 0 && el.top < el.vh && el.bottom > bar.top;
 
-  check(
-    `[${label}] 상단 홈 버튼 보임`,
-    (await page.locator(mobile ? "header .homeBtn:visible" : "header nav .navHome:visible").count()) === 1,
-  );
+  check(`[${label}] 상단 홈은 로고만 유지`,
+    (await page.locator('header [data-do="home"]:not(.brand)').count()) === 0);
+  const checkBar = async (width) => {
+    const layout = await page.locator("#snsBar").evaluate((bar) => {
+      const items = [...bar.querySelectorAll("a, button")];
+      const rects = items.map((el) => el.getBoundingClientRect());
+      const home = items[2];
+      const r = bar.getBoundingClientRect();
+      return {
+        centered: home?.matches('button[data-do="home"]') && home.textContent.trim() === "홈" &&
+          !!home.querySelector('svg[data-lucide="house"]') &&
+          Math.abs(rects[2].left + rects[2].width / 2 - (r.left + r.width / 2)) < 1,
+        fits: rects.length === 5 && rects.every((a, i) =>
+          a.height >= 34 && a.width > 0 && a.left >= 0 && a.right <= innerWidth &&
+          items[i].scrollWidth <= items[i].clientWidth &&
+          !rects.slice(i + 1).some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)),
+        offset: parseFloat(getComputedStyle(document.body).paddingBottom) === Math.ceil(r.height),
+      };
+    });
+    check(`[${width}px] 하단 바 가운데 홈 버튼`, layout.centered);
+    check(`[${width}px] 하단 5개 항목 겹침 없음·높이 34px 이상`, layout.fits);
+    check(`[${width}px] 하단 바 실제 높이 보정`, layout.offset);
+    await noHScroll(`하단 바 ${width}px`);
+  };
+  if (mobile) {
+    await page.setViewportSize({ ...viewport, width: 360 });
+    await checkBar(360);
+    await page.setViewportSize(viewport);
+  }
+  await checkBar(viewport.width);
   const sns = await page.evaluate(() => {
     const bar = document.querySelector("#snsBar");
     if (!bar) return null;
@@ -985,7 +1038,7 @@ async function suite(label, viewport) {
       bottom: Math.round(r.bottom),
       vh: window.innerHeight,
       fixed: getComputedStyle(bar).position,
-      links: [...bar.querySelectorAll("a")].map((a) => ({
+      links: [...bar.querySelectorAll("a, button")].map((a) => ({
         label: a.textContent.replace(/\s+/g, " ").trim(),
         href: a.getAttribute("href"),
         target: a.getAttribute("target"),
@@ -999,12 +1052,14 @@ async function suite(label, viewport) {
   const want = [
     "tel:050713571254",
     "https://blog.naver.com/ffffixus",
+    null, // 홈 버튼
     "https://www.youtube.com/channel/UCTQDYakDlTt7gSH-zsIpyeA",
     "https://instagram.com/design_by_uncle",
   ];
   check(
-    `[${label}] SNS 바에 상호·전화·블로그·유튜브·인스타그램 연결`,
-    want.every((u) => hrefs.includes(u)) && hrefs.length === 4,
+    `[${label}] 하단 바 순서와 링크 확인 · 전화·블로그·홈·유튜브·인스타그램`,
+    want.every((u, i) => hrefs[i] === u) && hrefs.length === 5 &&
+      sns.links.slice(1).map((l) => l.label).join("|") === "네이버블로그|홈|유튜브|인스타그램",
     hrefs.join(" | "),
   );
   check(
@@ -1015,17 +1070,9 @@ async function suite(label, viewport) {
   );
   check(
     `[${label}] SNS 링크는 새 창(_blank)`,
-    (sns?.links || []).slice(1).every((l) => l.target === "_blank"),
+    (sns?.links || []).slice(1).filter((l) => l.href).every((l) => l.target === "_blank"),
     (sns?.links || []).map((l) => l.target).join(","),
   );
-  if (mobile) {
-    check(
-      `[${label}] SNS 링크 누를 수 있는 크기(높이 32px 이상)`,
-      (sns?.links || []).slice(1).every((l) => l.h >= 32),
-      (sns?.links || []).map((l) => l.h).join(","),
-    );
-  }
-
   // 1~4단계: 이전/다음 줄이 SNS 바를 가리지 않음
   for (let s = 1; s <= 4; s++) {
     if (s > 1) {
@@ -1061,7 +1108,7 @@ async function suite(label, viewport) {
   });
   check(`[${label}] 결과 맨 아래 관리자 버튼이 SNS 바에 가리지 않음`, adminHit.bottom <= adminHit.barTop && adminHit.hit, JSON.stringify(adminHit));
 
-  // 어느 화면에서든 상단 로고/홈 → 맨 처음 화면(1단계 · 맨 위)
+  // 어느 화면에서든 상단 로고/하단 홈 → 맨 처음 화면(1단계 · 맨 위)
   const viewNow = () =>
     page.evaluate(() => ({
       title: document.querySelector("#survey .svTitle")?.textContent?.trim() || "",
@@ -1090,11 +1137,11 @@ async function suite(label, viewport) {
   await page.waitForTimeout(200);
   homeView = await goTop('header .brand:visible');
   check(`[${label}] 4단계에서 로고 → 맨 처음 화면`, homeView.ok, `${homeView.title}@${homeView.scrollY}`);
-  // 상단 `홈` 버튼도 같은 곳으로
+  // 하단 `홈` 버튼도 같은 곳으로
   await page.click('[data-do="sv-next"]');
   await page.waitForTimeout(250);
-  homeView = await goTop(mobile ? "header .homeBtn:visible" : "header nav .navHome:visible");
-  check(`[${label}] 2단계에서 상단 홈 버튼 → 맨 처음 화면`, homeView.ok, `${homeView.title}@${homeView.scrollY}`);
+  homeView = await goTop('#snsBar [data-do="home"]:visible');
+  check(`[${label}] 2단계에서 하단 홈 버튼 → 맨 처음 화면`, homeView.ok, `${homeView.title}@${homeView.scrollY}`);
 
   // 상세 견적 모드에서 홈
   if (mobile) {
