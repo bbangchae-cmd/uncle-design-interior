@@ -1709,83 +1709,70 @@ body { padding-bottom: var(--snsh, 0px); }
   right: 0;
   bottom: 0;
   z-index: 60;
-  background: rgba(255, 255, 255, 0.97);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border-top: 1px solid #e5e7eb;
-  box-shadow: 0 -6px 22px rgba(15, 23, 42, 0.07);
-  padding: 6px max(14px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))
-    max(14px, env(safe-area-inset-right));
+  background: #1b1f2a;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 -5px 16px rgba(15, 23, 42, 0.24);
+  padding: 6px max(14px, env(safe-area-inset-left), env(safe-area-inset-right))
+    calc(6px + env(safe-area-inset-bottom));
 }
 .snsBarIn {
   display: grid;
   grid-template-columns: 1fr 130px 80px 130px 1fr;
   align-items: center;
   gap: 0;
-  width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  min-width: 0;
 }
-.snsBrand {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: #111827;
-  font-size: 13px;
-  font-weight: 850;
-  letter-spacing: -0.035em;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.snsBrand svg { width: 1.15em; height: 1.15em; flex: none; color: #4b5563; }
-.snsBrand span { overflow: hidden; text-overflow: ellipsis; }
-.snsBrand small {
-  flex: none;
-  font-size: 0.92em;
-  font-weight: 700;
-  color: #4b5563;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-}
-.snsBrand:hover { color: #1d4ed8; }
-.snsBrand:hover small { color: #1d4ed8; }
-.snsBarIn > * { min-height: 36px; justify-content: center; }
+.snsBrand,
 .snsLink {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 6px 9px;
+  min-height: 36px;
   border-radius: 9px;
-  color: #374151;
-  font-size: 12.5px;
+  color: #f8fafc;
+  font-size: 13px;
   font-weight: 750;
   letter-spacing: -0.02em;
   text-decoration: none;
   white-space: nowrap;
-  -webkit-tap-highlight-color: transparent;
 }
-.snsLink svg { width: 1.2em; height: 1.2em; flex: none; }
-.snsLink:hover { background: #f1f5f9; color: #111827; }
+.snsBarIn svg { width: 1.25em; height: 1.25em; }
+.snsShort { display: none; }
+.snsBrand small {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.snsBrand:hover,
+.snsLink:hover { background: rgba(255, 255, 255, 0.08); }
 .snsHome {
-  border: 1px solid #c7d2fe;
-  background: #eef2ff;
-  color: #3730a3;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #1b1f2a;
+  transition: background-color 0.16s;
 }
-.snsHome:hover { background: #e0e7ff; color: #312e81; }
+.snsHome:hover { background: #dbeafe; filter: none; }
+.snsBarIn > :focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
 /* 저장 안내 토스트도 고정 바 위로 (데스크톱) */
 .toast { bottom: calc(var(--snsh, 0px) + 18px); }
 
 @media (max-width: 920px) {
-  .snsBar { padding: 2px 6px calc(4px + env(safe-area-inset-bottom)); }
-  .snsBarIn {
-    /* 홈 왼쪽 블로그와 오른쪽 유튜브·인스타그램에 같은 폭을 배정합니다. */
-    grid-template-columns: 1fr 56px 0.44fr 0.56fr;
-    max-width: 480px;
+  .snsBar {
+    padding: 5px max(5px, env(safe-area-inset-left), env(safe-area-inset-right))
+      calc(5px + env(safe-area-inset-bottom));
   }
-  .snsBrand { grid-column: 1 / -1; font-size: 12px; gap: 5px; }
-  .snsLink { padding: 4px 0; font-size: 12px; gap: 3px; }
+  .snsBarIn {
+    grid-template-columns: 1fr 1fr 56px 1fr 1fr;
+    max-width: 560px;
+  }
+  .snsBarIn .snsFull { display: none; }
+  .snsShort { display: inline; }
+  .snsBrand, .snsLink { font-size: 12px; gap: 3px; }
 }
 @media (max-width: 740px) {
   /* 다른 하단 바는 고정 SNS 바 위로 올려 서로 가리지 않게 */
