@@ -658,9 +658,8 @@ let presetFlash = "";
 let restoring = false;
 
 /* ------------------------------------------------------- 이 기기에 조건 저장
- * 휴대폰에서 아래로 당겨 새로고침하거나, 카톡·문자로 다른 일을 하다 돌아오면
- * 방금 고른 조건이 사라지던 문제를 없앱니다. 고른 조건·단계·모드를 저장하고,
- * 다시 열면 그 자리에서 이어서 보여 줍니다.
+ * v1 형식에는 단계·모드도 기록하지만 새 문서에서는 답변만 복원합니다.
+ * 설문 진행 중 뒤로가기·앞으로가기는 별도의 history 상태를 사용합니다.
  */
 const VIEW_KEY = "uncle-quote-view";
 const sanitizeState = (raw) => {
@@ -732,17 +731,17 @@ function saveView() {
     /* 저장 공간이 없으면 화면에만 반영합니다. */
   }
 }
-// 다시 열었을 때: 저장된 조건이 있으면 그 자리에서 이어서 보여 줍니다.
 let restoredHint = "";
 const savedView = readSavedView();
 if (savedView) {
-  const keepOverrides = state.overrides;
-  state = sanitizeState(savedView.state);
-  // 대표님이 맞춰 둔 공정별 금액 조정은 조건 저장과 별도로 유지합니다.
-  state.overrides = keepOverrides;
-  mode = savedView.mode === "detail" ? "detail" : "survey";
-  step = Math.min(5, Math.max(1, Number(savedView.step) || 1));
-  if (step > 1 || state.preset) restoredHint = "지난번에 고른 조건을 불러왔어요";
+  const defaults = freshState();
+  const answers = sanitizeState({ ...defaults, ...savedView.state });
+  // 첫 렌더와 '처음부터'도 기본값을 저장합니다. 별도 보관하는 관리자 조정액은 비교에서 제외합니다.
+  if (JSON.stringify(answers) !== JSON.stringify(defaults)) {
+    restoredHint = "지난번에 고른 조건을 불러왔어요";
+  }
+  answers.overrides = state.overrides;
+  state = answers;
 }
 
 /* ------------------------------------------------ 플랜 비교함 (최대 3개)
@@ -1509,7 +1508,7 @@ function render() {
 
 /** 저장된 조건을 불러왔을 때만 보이는 안내 (새로고침·재방문 대비) */
 function restoredBannerHTML() {
-  if (!restoredHint || state.preset) return "";
+  if (!restoredHint) return "";
   return `<div class="svBanner" role="status">${I("sparkles")}<div class="svBannerText"><strong>${esc(restoredHint)}</strong><span>이 기기에 저장된 조건으로 이어서 계산했습니다.</span></div><button type="button" class="svBannerBtn" data-do="sv-restart">처음부터</button><button type="button" class="svBannerX" data-do="banner-close" aria-label="안내 닫기">${I("x")}</button></div>`;
 }
 
@@ -1551,25 +1550,26 @@ function paint() {
 function bindArea() {
   const range = $("#areaRange");
   const inp = $("#areaNum");
-  const clamp = (v) => Math.min(80, Math.max(8, Math.round(Number(v) || 8)));
+  const updateArea = (value) => {
+    state.area = Math.min(80, Math.max(8, Math.round(Number(value) || 8)));
+    saveView();
+    paint();
+  };
   if (range)
     range.oninput = (e) => {
-      state.area = clamp(e.target.value);
+      updateArea(e.target.value);
       if (inp) inp.value = state.area;
-      paint();
     };
   if (inp) {
     inp.oninput = (e) => {
       if (e.target.value === "") return;
-      state.area = clamp(e.target.value);
+      updateArea(e.target.value);
       if (range) range.value = state.area;
-      paint();
     };
     inp.onchange = (e) => {
-      state.area = clamp(e.target.value);
+      updateArea(e.target.value);
       e.target.value = state.area;
       if (range) range.value = state.area;
-      paint();
     };
   }
 }
@@ -2951,6 +2951,7 @@ document.onclick = (e) => {
     if (!key) return;
     state.materials = { ...state.materials, [key]: Number(idx) };
     writeMaterials();
+    saveView();
     return refreshMaterials();
   }
   if (action.startsWith("extra-")) {
@@ -3015,6 +3016,7 @@ document.onclick = (e) => {
       render();
       return $("#calc")?.scrollIntoView({ behavior: "smooth", block: "start" });
     case "sv-next": {
+      restoredHint = "";
       step = Math.min(4, step + 1);
       pushView();
       render();
@@ -3249,6 +3251,13 @@ async function init() {
   }
   // 주소로 들어온 관리자 요청인지 먼저 기억한다(render 가 주소를 다듬을 수 있다).
   const route = adminRouteWanted();
+  // 새 문서에 이전 스크롤 위치가 적용된 뒤 첫 질문과 안내를 보여 줍니다.
+  // 설문 내부의 뒤로가기(popstate)와 관리자 진입에는 관여하지 않습니다.
+  if (!route) {
+    window.addEventListener("pageshow", () => {
+      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));
+    }, { once: true });
+  }
   syncView();
   render();
   if (route) {
