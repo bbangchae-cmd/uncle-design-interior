@@ -117,7 +117,7 @@ async function syncSuite() {
     check("A 조정 총액", await total(a) === before + 1000000);
     await a.waitForTimeout(1100);
     check("연속 입력 PUT 한 번", calls.filter((m) => m === "PUT").length === 1);
-    const { page: b } = await device();
+    const { page: b, calls: bCalls } = await device();
     check("A → B 금액 및 합계", await amount(b) === value && await total(b) === await total(a));
     await field(b).fill(String(value + 1000000));
     await b.waitForTimeout(1100);
@@ -153,11 +153,43 @@ async function syncSuite() {
     await a.keyboard.press("Escape");
     await a.click('[data-do="amt-reset"]');
     await a.waitForTimeout(800);
-    check("초기화 DELETE 후 예약 PUT 없음", calls.at(-1) === "DELETE" && !sharedKV.has("amount_overrides"));
-    // B still has a checked local estimate. An empty server should import it.
-    await reload(b);
-    await b.waitForTimeout(300);
     const stored = () => JSON.parse(sharedKV.get("amount_overrides") || "{}");
+    const reset = stored();
+    check("초기화 DELETE 후 예약 PUT 없음", calls.at(-1) === "DELETE" && !!reset.updatedAt &&
+      Object.keys(reset.overrides).length === 0 && reset.siteChecks.length === 0);
+    const cache = (p) => p.evaluate(() => ({
+      overrides: JSON.parse(localStorage.getItem("uncle-quote-amount-overrides")),
+      siteChecks: JSON.parse(localStorage.getItem("uncle-quote-site-checks")),
+    }));
+    const stale = await cache(b);
+    check("B에 옛 금액과 체크가 남아 있음", stale.overrides.demolition === value + 1000000 &&
+      stale.siteChecks.includes("demolition"));
+    const start = bCalls.length;
+    await reload(b);
+    await reload(a);
+    check("B 재로그인 후 서버 초기화 유지", bCalls.slice(start).join() === "GET" &&
+      JSON.stringify(stored()) === JSON.stringify(reset));
+    for (const [name, page] of [["A", a], ["B", b]]) {
+      const local = await cache(page);
+      check(name + " 초기화 후 캐시·화면 원복", !Object.keys(local.overrides).length &&
+        !local.siteChecks.length && !(await toggle(page).isChecked()) && await total(page) === before &&
+        await page.locator("[data-adj-count]").innerText() === "조정 없음");
+    }
+    await toggle(a).check();
+    check("현장 확인만 표시", await a.locator("[data-adj-count]").innerText() === "현장 확인 1개 공정");
+    await field(a).fill(String(value));
+    check("조정과 현장 확인 함께 표시", await a.locator("[data-adj-count]").innerText() ===
+      "1개 공정 조정 · 현장 확인 1개");
+    await a.click('[data-do="amt-reset"]');
+    await a.waitForTimeout(800);
+
+    // 별도 시나리오: 한 번도 저장되지 않은 KV와 기존 로컬 캐시
+    sharedKV.delete("amount_overrides");
+    await b.evaluate((old) => {
+      localStorage.setItem("uncle-quote-amount-overrides", JSON.stringify(old.overrides));
+      localStorage.setItem("uncle-quote-site-checks", JSON.stringify(old.siteChecks));
+    }, stale);
+    await reload(b);
     check("기존 로컬 금액과 체크 이전", stored().overrides?.demolition === value + 1000000 &&
       stored().siteChecks?.includes("demolition"));
     await b.route(WORKER + "/api/overrides", (route) => route.abort(), { times: 1 });

@@ -67,9 +67,23 @@ test("조정 전체 교체, 체크 호환, 삭제", async () => {
   assert.equal((await call(e, path, { method: "PUT", pass, body: { overrides: all } })).status, 200);
   assert.deepEqual((await get()).overrides, all);
   assert.deepEqual((await get()).siteChecks, []);
-  assert.equal((await call(e, path, { method: "DELETE", pass })).status, 200);
-  assert.deepEqual(await get(), empty);
-  assert.equal(await e.UNCLE_CONFIG.get("amount_overrides"), null);
+  await call(e, path, { method: "PUT", pass, body: payload });
+  const deleted = await bodyOf(await call(e, path, { method: "DELETE", pass }));
+  assert.deepEqual(deleted, { status: 200, ok: true, overrides: {}, siteChecks: [] });
+  const saved = JSON.parse(await e.UNCLE_CONFIG.get("amount_overrides"));
+  assert.equal(new Date(saved.updatedAt).toISOString(), saved.updatedAt);
+  assert.deepEqual(saved, { overrides: {}, siteChecks: [], updatedAt: saved.updatedAt });
+  assert.deepEqual(await get(), { ...empty, updatedAt: saved.updatedAt });
+});
+
+test("손상된 KV JSON은 최초 저장 전 상태로 조회된다", async () => {
+  const e = env();
+  for (const raw of ["{", "null", "[]"]) {
+    await e.UNCLE_CONFIG.put("amount_overrides", raw);
+    assert.deepEqual(await bodyOf(await call(e, path, { pass })), {
+      status: 200, ok: true, overrides: {}, siteChecks: [], updatedAt: null,
+    });
+  }
 });
 
 test("잘못된 공정, 금액, 체크 및 본문은 모두 거부", async () => {

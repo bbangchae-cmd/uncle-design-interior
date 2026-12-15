@@ -546,7 +546,12 @@ function refreshMaterials() {
 const groupAmount = (key) => quoteData().groups.find((g) => g.key === key)?.amount ?? 0;
 const baseGroupAmount = (key) =>
   quote({ ...state, overrides: {}, siteChecks: [] }).groups.find((g) => g.key === key)?.amount ?? 0;
-const overrideCount = () => Object.keys(state.overrides || {}).length;
+function adjustmentLabel(q) {
+  const amounts = Object.keys(state.overrides || {}).length;
+  const checks = q.siteCheckCount;
+  if (!amounts) return checks ? `현장 확인 ${checks}개 공정` : "조정 없음";
+  return checks ? `${amounts}개 공정 조정 · 현장 확인 ${checks}개` : `${amounts}개 공정 조정 적용 중`;
+}
 
 const siteNote = (q) => q.siteCheckCount ? `현장 확인 ${q.siteCheckCount}개 공정 별도` : "";
 const siteToggle = (g) => adminOn() && !sheetContext
@@ -560,9 +565,8 @@ function amountInput(g) {
 }
 
 function amountEditorHTML(q) {
-  const n = overrideCount();
   return `<div class="admAmtEdit">
-<div class="adminHeading"><h3>14개 공정 금액 조정</h3><span data-adj-count>${n ? `${n}개 공정 조정 적용 중` : "조정 없음"}</span></div>
+<div class="adminHeading"><h3>14개 공정 금액 조정</h3><span data-adj-count>${adjustmentLabel(q)}</span></div>
 <div class="admAmtGrid">${q.groups
     .map(
       (g) => `<div class="admAmtRow${g.siteCheck ? " siteChecked" : ""}"><div class="siteHeading"><span class="admAmtName">${g.no}. ${esc(g.label)}</span>${siteToggle(g)}</div>${amountInput(g)}</div>`,
@@ -658,7 +662,7 @@ async function loadAdjustments() {
     return;
   }
   const checks = result.siteChecks ?? [];
-  if (!result.updatedAt || (!Object.keys(result.overrides).length && !checks.length)) {
+  if (result.updatedAt === null) {
     if (Object.keys(state.overrides).length || state.siteChecks.length) saveAdjustments("PUT", 0);
     return;
   }
@@ -2686,9 +2690,8 @@ function refreshTotals() {
     const b = buckets.find((x) => x.key === el.dataset.bucket);
     if (b) el.textContent = won(b.amount);
   });
-  const n = overrideCount();
   document.querySelectorAll("[data-adj-count]").forEach((el) => {
-    el.textContent = n ? `${n}개 공정 조정 적용 중` : "조정 없음";
+    el.textContent = adjustmentLabel(q);
   });
   document.querySelectorAll("[data-amt]").forEach((el) => {
     if (document.activeElement !== el) el.value = Math.round(groupAmount(el.dataset.amt));

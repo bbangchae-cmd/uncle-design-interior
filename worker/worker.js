@@ -521,7 +521,14 @@ async function handleOverrides(request, env) {
   if (body !== undefined && !isRecord(body)) return json({ ok: false }, 400);
   const kv = env.UNCLE_CONFIG;
   if (method === "GET") {
-    const saved = JSON.parse((await kv.get(OVERRIDE_KEY)) || "{}");
+    const raw = await kv.get(OVERRIDE_KEY);
+    let saved;
+    try {
+      saved = JSON.parse(raw);
+    } catch {
+      saved = null;
+    }
+    if (!isRecord(saved)) return json({ ok: true, overrides: {}, siteChecks: [], updatedAt: null });
     return json({
       ok: true,
       overrides: saved.overrides ?? {},
@@ -530,7 +537,9 @@ async function handleOverrides(request, env) {
     });
   }
   if (method === "DELETE") {
-    await kv.delete(OVERRIDE_KEY);
+    // A timestamp distinguishes a reset from a new installation with local data to migrate.
+    const reset = { overrides: {}, siteChecks: [], updatedAt: new Date().toISOString() };
+    await kv.put(OVERRIDE_KEY, JSON.stringify(reset));
     return json({ ok: true, overrides: {}, siteChecks: [] });
   }
   if (method !== "PUT") return json({ ok: false }, 405);
