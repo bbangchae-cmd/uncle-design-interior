@@ -2191,7 +2191,7 @@ async function loadInquiries(force = false) {
 function inquiryCardHTML(inq, i) {
   const { q, chips, opts } = inquiryChips(inq);
   const done = inq.status === "완료";
-  return `<article class="inqCard${inq.sample ? " sample" : ""}${done ? " done" : ""}">
+  return `<article class="inqCard${inq.sample ? " inqSample" : ""}${done ? " done" : ""}">
 <div class="inqTop">
 <div class="inqWho"><strong>${esc(inq.name)}</strong>${inq.sample ? `<em class="inqBadge">[샘플]</em>` : ""}<span class="inqWhen">${esc(kstDate(inq.createdAt))} 접수</span></div>
 <div class="inqAmt"><small>예상 총액 (VAT별도)</small><b>${won(q.total)}</b></div>
@@ -2351,7 +2351,7 @@ ${admField("타지역 출장·경비", "travel", man(c.travel))}
 ${B("admin-sheet", "현재 계산기 조건 상세 견적서 열기", "file-text", "dark action")}
 </fieldset>
 <fieldset class="adminSheetBox"><legend>들어온 의뢰 내역</legend>
-<p class="adminSub">손님이 결과 화면에서 남긴 간편 견적 의뢰를 <b>누가 · 언제 · 어떤 조건 · 총액</b>으로 보고, 그 의뢰건의 14공정 상세 견적서를 바로 열어 인쇄·PDF로 넘길 수 있습니다.</p>
+<p class="adminSub">손님이 결과 화면에서 남긴 간편 견적 의뢰를 <strong>누가 · 언제 · 어떤 조건 · 총액</strong>으로 보고, 그 의뢰건의 14공정 상세 견적서를 바로 열어 인쇄·PDF로 넘길 수 있습니다.</p>
 ${B("admin-inbox", "들어온 의뢰 내역 열기", "inbox", "action")}
 </fieldset>
 <div class="admBtns"><button class="dark action" type="submit">저장</button><button type="button" data-do="admin-pw">비밀번호 변경</button><button type="button" data-do="admin-logout">로그아웃</button></div>

@@ -1407,7 +1407,7 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 
 /* 플랜 비교함 */
 .planTools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
-.planTools button{flex:1 1 160px;display:inline-flex;align-items:center;justify-content:center;gap:.4em;font-size:.84em;font-weight:800;padding:.7em .9em;border-radius:11px;min-height:44px}
+.planTools>button{flex:1 1 160px;display:inline-flex;align-items:center;justify-content:center;gap:.4em;font-size:.84em;font-weight:800;padding:.7em .9em;border-radius:11px;min-height:44px}
 .planSave{border:1.5px solid #c7c0ee;color:#3730a3;background:#fff}
 .planSave.on{border-color:#41603a;background:#eef5e9;color:#2f5727}
 .planOpen{border:1px solid #e2e8f0;color:#374151;background:#f8fafc}
@@ -1469,7 +1469,7 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
   .presetCard strong{font-size:12.5px}
   .presetCard small{font-size:10.5px}
   .planTools{gap:6px;margin-bottom:12px}
-  .planTools button{font-size:12px;min-height:44px;padding:.6em .4em;flex:1 1 calc(50% - 3px)}
+  .planTools>button{font-size:12px;min-height:44px;padding:.6em .4em;flex:1 1 calc(50% - 3px)}
   .cmpDialog{width:96vw;padding:14px}
   .cmpGrid{grid-template-columns:1fr}
   .cmpCard{padding:11px}
@@ -1556,7 +1556,7 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
 .planChip{display:inline-flex;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;min-width:0;max-width:100%}
 .planChipOpen{display:inline-flex;align-items:center;gap:.45em;border:0;background:transparent;padding:.55em .6em;font-size:.8em;font-weight:750;color:#374151;min-height:40px;cursor:pointer;flex:1 1 auto;min-width:0;white-space:normal;word-break:keep-all;text-align:left}
 .planChipOpen b{font-weight:850;color:#111827;font-variant-numeric:tabular-nums}
-.planChipX{display:inline-flex;align-items:center;justify-content:center;border:0;border-left:1px solid #eef2f7;background:transparent;color:#9ca3af;width:34px;min-height:40px;cursor:pointer}
+.planChipX{display:inline-flex;align-items:center;justify-content:center;border:0;border-left:1px solid #eef2f7;background:transparent;color:#9ca3af;width:40px;min-width:40px;min-height:40px;cursor:pointer}
 .planChipX:hover{background:#fee2e2;color:#b91c1c}
 .planChipX svg{width:14px;height:14px}
 
@@ -1598,14 +1598,26 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
 .inqTabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .inqTab{min-height:38px;padding:.45em .9em;border:1px solid #e2e8f0;background:#fff;border-radius:999px;font-size:.82em;font-weight:750;color:#4b5563;cursor:pointer}
 .inqTab.on{background:#1f2937;border-color:#1f2937;color:#fff}
-.inqGrid{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.inqGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:10px;margin-bottom:12px;width:100%}
 .inqCard{border:1px solid #e5e7eb;border-radius:13px;padding:12px;background:#fff}
-.inqCard.sample{border-color:#c7d2fe;background:#fbfbff}
+.planChipOpen b{display:inline;width:auto;height:auto;background:none;border-radius:0;color:#111827;font-size:inherit;margin:0 0 0 .1em;font-weight:850;font-variant-numeric:tabular-nums}
+.inqField>span em{display:inline;width:auto;height:auto;background:none;border-radius:0;color:#9ca3af;font-size:.95em;font-weight:600;margin:0 0 0 .25em;place-items:initial}
+.inqForm{text-align:left}
+.inqField{text-align:left}
+.inqField>span{text-align:left;display:block;width:100%}
+.inqAmt b,.inqDone b,.inqSummary strong{display:block;width:auto;height:auto;background:none;border-radius:0;place-items:initial;color:inherit;font-size:1em;margin:0}
+.inqAmt b{font-size:1.08em;font-weight:850;color:#111827;font-variant-numeric:tabular-nums}
+.inqDone b{display:inline;font-variant-numeric:tabular-nums}
+.inqPanel{display:block;width:100%;max-width:none;text-align:left}
+.inqGrid{width:100%}
+.inqCard{display:block;width:100%;min-width:0;text-align:left}
+.inqCard p,.inqCard small,.inqCard span,.inqCard strong{text-align:left}
 .inqCard.done{opacity:.72}
+.inqCard.inqSample{border-color:#c7d2fe;background:#fbfbff}
 .inqTop{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
 .inqWho{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
 .inqWho strong{font-size:1.02em;font-weight:850;color:#111827;letter-spacing:-.02em}
-.inqBadge{font-style:normal;font-size:.68em;font-weight:850;color:#3730a3;background:#eef2ff;border:1px solid #c7d2fe;border-radius:6px;padding:.15em .45em}
+.inqBadge{display:inline-flex;width:auto;height:auto;place-items:center;margin:0;white-space:nowrap;font-style:normal;font-size:.74em;font-weight:850;color:#3730a3;background:#eef2ff;border:1px solid #c7d2fe;border-radius:6px;padding:.2em .5em}
 .inqWhen{font-size:.76em;color:#6b7280;font-weight:650}
 .inqAmt{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
 .inqAmt small{font-size:.7em;color:#6b7280;font-weight:700}
@@ -1641,6 +1653,7 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
   .inqForm{padding:11px}
   .inqDialog{width:97vw;padding:12px}
   .inqCard{padding:11px}
+  .inqGrid{grid-template-columns:1fr}
   .inqTop{gap:6px}
   .inqAmt{align-items:flex-start}
   .inqBtns button{flex:1 1 calc(50% - 3px);font-size:12px}
