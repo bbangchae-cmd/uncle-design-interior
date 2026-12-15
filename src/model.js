@@ -198,8 +198,15 @@ export const extras = [
     key: "aircon",
     label: "시스템에어컨 (단내림 포함)",
     stage: 13,
-    note: "거실·안방 2대 · 단내림 마감 포함",
+    note: "거실 4way 포함 · 1대 추가 +150만 원",
     icon: "air-vent",
+    max: 6, // 대수(1~6대). 기본 2대 = 거실 4way + 안방 1대
+    unit: "대",
+    defaultCount: 2,
+    detail: (count) =>
+      count <= 1
+        ? "거실 4way 1대 · 단내림 포함"
+        : `거실 4way 1대 + 실내기 ${count - 1}대 · 단내림 포함`,
   },
   {
     key: "fan",
@@ -1071,6 +1078,9 @@ export const stages = [
       }
       if (c.has("aircon")) {
         const t = (v) => gv(v, c);
+        // 대수(1~6대): 1대는 거실 4way, 2대부터 1대씩 실내기(안방·작은방·주방)가 붙습니다.
+        const units = extraCount(extras[2], c.counts);
+        const rooms = Math.max(0, units - 1);
         out.push(
           ...scaleExtra(
             [
@@ -1078,16 +1088,22 @@ export const stages = [
                 "시스템에어컨",
                 "거실 4way 1대",
                 1,
-                "식",
+                "대",
                 t([1900000, 2200000, 2600000]),
+                "실외기·배관 포함",
               ),
-              line(
-                "시스템에어컨",
-                "안방 1대",
-                1,
-                "식",
-                t([1300000, 1500000, 1800000]),
-              ),
+              ...(rooms
+                ? [
+                    line(
+                      "시스템에어컨",
+                      "실내기 (안방·작은방·주방)",
+                      rooms,
+                      "대",
+                      t([1300000, 1500000, 1800000]),
+                      "1대 추가",
+                    ),
+                  ]
+                : []),
               line(
                 "단내림 마감",
                 "목공·도장 포함",
@@ -1140,7 +1156,7 @@ export const stages = [
 export function extraCount(extra, counts) {
   return Math.min(
     extra.max || 1,
-    Math.max(1, Math.round(Number(counts?.[extra.key]) || 1)),
+    Math.max(1, Math.round(Number(counts?.[extra.key]) || extra.defaultCount || 1)),
   );
 }
 
@@ -1232,18 +1248,22 @@ export function duration(meta) {
     };
   }
   const a = meta.area;
-  const tuple = a <= 20 ? [2, 3] : a <= 35 ? [3, 4] : [4, 5];
+  // 전체 올수리(전체 공정)는 자재 수급·검수·마감 재작업까지 고려해 최소 5주로 잡습니다.
+  // (20평 이하 5주 / 21~35평 5~6주 / 36평 이상 6~7주)
+  const tuple = a <= 20 ? [5, 5] : a <= 35 ? [5, 6] : [6, 7];
+  const weekLabel =
+    tuple[0] === tuple[1] ? `${tuple[0]}주` : `${tuple[0]}~${tuple[1]}주`;
   return {
     key: "full",
     days: tuple[1] * 7,
-    short: `${tuple[0]}~${tuple[1]}주`,
-    label: `${tuple[0]}~${tuple[1]}주`,
+    short: weekLabel,
+    label: weekLabel,
     detail:
       a <= 20
-        ? "전체 올수리 · 20평 이하"
+        ? "전체 올수리 · 20평 이하 최소 5주"
         : a <= 35
-          ? "전체 올수리 · 21~35평"
-          : "전체 올수리 · 36평 이상",
+          ? "전체 올수리 · 21~35평 최소 5주"
+          : "전체 올수리 · 36평 이상 최소 6주",
   };
 }
 
@@ -1458,86 +1478,6 @@ export function timeline(q) {
   };
 }
 
-/**
- * 입주 전 준비 체크리스트: 고른 조건(확장·샷시·에어컨 등)에 맞춰 필요한 준비만 남깁니다.
- * id 는 저장(localStorage)용 고정 키입니다.
- */
-export function prepChecklist(q) {
-  const active = new Set((q?.groups || []).filter((g) => g.active).map((g) => g.key));
-  const extrasOn = new Set(q?.meta?.extras || []);
-  const items = [];
-  if (extrasOn.has("insulation"))
-    items.push({
-      id: "permit",
-      when: "공사 2주 전",
-      label: "발코니 확장 행위허가·입주민 동의서",
-      note: "관리사무소 별도 실비(엘리베이터 사용료 등)도 함께 확인",
-    });
-  items.push(
-    {
-      id: "mgmt",
-      when: "공사 1주 전",
-      label: "관리사무소 공사 신고·엘리베이터 사용 신청",
-      note: "보양 작업과 사용료 안내를 받아 두세요",
-    },
-    {
-      id: "waste",
-      when: "공사 1주 전",
-      label: "폐기물 배출 스티커·수수료 확인",
-      note: "5톤 차량 진입 동선과 주차 위치 확인",
-    },
-    {
-      id: "dispose",
-      when: "철거 전",
-      label: "기존 가구·가전 처분 계획",
-      note: "철거 시작 전에 반출해야 공정이 늦어지지 않습니다",
-    },
-  );
-  if (extrasOn.has("sash"))
-    items.push({
-      id: "sash",
-      when: "창호 공사 전",
-      label: "발코니 짐 정리·샷시 교체 일정 조율",
-      note: "창호 교체일에는 발코니를 비워 두세요",
-    });
-  if (extrasOn.has("aircon"))
-    items.push({
-      id: "aircon",
-      when: "설비 공사 전",
-      label: "에어컨 실외기 자리·배관 위치 확인",
-      note: "단내림 위치와 실외기 거치대를 미리 정합니다",
-    });
-  items.push(
-    {
-      id: "clean",
-      when: "마감 1주 전",
-      label: "입주청소 예약",
-      note: "보통 1~2일 걸리므로 마감일과 맞춰 예약",
-    },
-    {
-      id: "move",
-      when: "마감 후",
-      label: "이사일·가구 반입일 확정",
-      note: "도배·마루 마감 뒤 2~3일 두면 안전합니다",
-    },
-    {
-      id: "fee",
-      when: "이사 전",
-      label: "관리비·장기수선충당금 정산",
-      note: "관리사무소에서 미리 정산서를 받아 두세요",
-    },
-  );
-  if (active.has("furniture"))
-    items.push({
-      id: "measure",
-      when: "가구 발주 전",
-      label: "주방·붙박이장 실측 치수 확인",
-      note: "냉장고·인덕션 등 가전 모델과 치수를 알려 주세요",
-    });
-  return items;
-}
-
-
 function normalize(input = {}) {
   const area = Math.min(200, Math.max(1, Math.round(Number(input.area) || 1)));
   const gi = gradeIndex(input.grade);
@@ -1686,7 +1626,11 @@ export function quote(input = {}) {
         count,
         unit: e.unit || "",
         amount,
-        detail: e.max ? `${count}${e.unit} × ${(amount / count / MAN).toLocaleString("ko-KR")}만 원` : e.note,
+        detail: e.detail
+          ? e.detail(count)
+          : e.max
+            ? `${count}${e.unit} × ${(amount / count / MAN).toLocaleString("ko-KR")}만 원`
+            : e.note,
       };
     });
 

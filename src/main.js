@@ -33,6 +33,9 @@ import {
   CalendarDays,
   Sparkles,
   Trash2,
+  Inbox,
+  Send,
+  Phone,
 } from "lucide";
 import {
   buildings,
@@ -53,7 +56,6 @@ import {
   materialsMeta,
   presets,
   timeline,
-  prepChecklist,
 } from "./model";
 
 const icons = {
@@ -88,6 +90,9 @@ const icons = {
   CalendarDays,
   Sparkles,
   Trash2,
+  Inbox,
+  Send,
+  Phone,
 };
 const draw = () => createIcons({ icons });
 const $ = (s) => document.querySelector(s);
@@ -696,25 +701,8 @@ function writeCompare() {
 let compare = readCompare();
 const planLabel = (s) =>
   `${s.building} ${s.area}평 · ${s.grade}${s.scope === "partial" ? " · 부분" : ""}`;
-
-/* --------------------------------------- 입주 전 준비 체크리스트(이 기기에 저장) */
-const CHECK_KEY = "uncle-quote-checklist";
-function readChecks() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(CHECK_KEY) || "{}");
-    return saved && typeof saved === "object" ? saved : {};
-  } catch {
-    return {};
-  }
-}
-let checks = readChecks();
-function writeChecks() {
-  try {
-    localStorage.setItem(CHECK_KEY, JSON.stringify(checks));
-  } catch {
-    /* noop */
-  }
-}
+/** 비교함에 담긴 조건의 지금 단가 총액 (열 때마다 다시 계산) */
+const planTotal = (p) => quote(sanitizeState(p.state)).total;
 
 /* ---------------------------------------------------------------- 히스토리
  * SPA 라서 단계·모드·모달을 옮겨도 URL 히스토리가 쌓이지 않으면
@@ -768,7 +756,7 @@ const photo = (i, s = state.style) =>
     s === 0 ? (i ? "r" + i : 0) : i ? `s${s}-${roomKeys[i]}` : s
   }.webp">`;
 const countOf = (e) =>
-  Math.min(e.max || 1, Math.max(1, Math.round(Number(state.counts?.[e.key]) || 1)));
+  Math.min(e.max || 1, Math.max(1, Math.round(Number(state.counts?.[e.key]) || e.defaultCount || 1)));
 const isFurniture = (key) => furnitureOptions.some((o) => o.key === key);
 const optionOf = (key) => extras.find((e) => e.key === key) || furnitureOptions.find((o) => o.key === key);
 const amountOf = (o) =>
@@ -778,6 +766,8 @@ const amountOf = (o) =>
 /** 옵션 카드 가격: 개수를 고를 수 있는 항목은 '대당·조당' 단가로 보여 줍니다. */
 const priceOf = (o) => {
   const n = o.max ? countOf(o) : 1;
+  // 대수별 구성이 다른 항목(시스템에어컨)은 대당 단가 대신 현재 총액을 보여 줍니다.
+  if (o.max && o.detail) return `+${Math.round(amountOf(o) / 10000).toLocaleString("ko-KR")}만`;
   const unit = Math.round(amountOf(o) / n / 10000);
   return `+${unit.toLocaleString("ko-KR")}만${o.max ? " /" + o.unit : ""}`;
 };
@@ -1250,7 +1240,6 @@ ${adminOn() ? adminBreakdownHTML(q) : ""}
 <div id="inclPanel">${includedHTML(q)}</div>
 <p class="svNote">${esc(m.grade)} · ${esc(styles[state.style])} 기준 예시이며, 자재 색상·모델은 상담에서 확정합니다.</p></div>
 ${timelineHTML(q)}
-${checklistHTML(q)}
 </div>
 ${materialPickerHTML()}
 <p class="notice svNotice">※ 상세 공정별 세부 견적서는 현장 방문 실측 및 전문 상담 후 제공됩니다.</p>
@@ -1267,13 +1256,21 @@ function presetResultHTML() {
   return `<div class="svBanner preset">${I("sparkles")}<div class="svBannerText"><strong>${p.label} 프리셋 적용</strong><span>${p.note} · 1~4단계에서 바꿀 수 있어요</span></div><button type="button" class="svBannerBtn" data-do="sv-edit">조건 바꾸기</button></div>`;
 }
 
-/** 비교함 담기 / 비교함 열기 */
+/** 비교함 담기 / 비교함 열기 — 총액 바로 아래에서 조건을 바로 담고 비교합니다. */
 function planToolsHTML() {
   const sig = planSignature();
   const saved = compare.some((p) => p.sig === sig);
-  return `<div class="planTools">
+  const chips = compare.length
+    ? `<div class="planChips">${compare
+        .map(
+          (p, i) => `<span class="planChip"><button type="button" class="planChipOpen" data-do="plan-view-${i}" aria-label="${esc(p.label)} 비교함에서 보기">${esc(p.label)}<b>${won(planTotal(p))}</b></button><button type="button" class="planChipX" data-do="plan-remove-${i}" aria-label="${esc(p.label)} 빼기">${I("x")}</button></span>`,
+        )
+        .join("")}</div>`
+    : "";
+  return `<div class="planTools${compare.length ? " hasItems" : ""}">
 <button type="button" class="planSave${saved ? " on" : ""}" data-do="plan-save">${I(saved ? "check" : "sparkles")}${saved ? "비교함에 담았어요" : "비교함에 담기"}</button>
 <button type="button" class="planOpen" data-do="plan-open">${I("columns-2")}비교함 ${compare.length}/${COMPARE_MAX}</button>
+${chips}
 </div>`;
 }
 
@@ -1287,19 +1284,6 @@ function timelineHTML(q) {
     )
     .join("")}</ol>
 <p class="svNote">※ 순서와 기간은 현장 여건·자재 수급에 따라 조정될 수 있습니다. 상담에서 날짜를 확정합니다.</p></div>`;
-}
-
-/** 입주 전 준비 체크리스트 (체크 상태는 이 기기에 저장) */
-function checklistHTML(q) {
-  const items = prepChecklist(q);
-  const done = items.filter((i) => checks[i.id]).length;
-  return `<div class="svPanel svPanelWide" id="ckPanel"><h3>${I("clipboard-list")}입주 전 준비 체크리스트 <small><span data-ck-count>${done}</span>/${items.length} 완료</small></h3>
-<div class="ckList">${items
-    .map(
-      (i) => `<label class="ckRow${checks[i.id] ? " on" : ""}"><input type="checkbox" data-check="${i.id}"${checks[i.id] ? " checked" : ""}><span class="ckBody"><strong>${esc(i.label)}</strong><small>${esc(i.note)}</small></span><span class="ckWhen">${esc(i.when)}</span></label>`,
-    )
-    .join("")}</div>
-<p class="svNote">체크한 항목은 이 기기에 저장됩니다. 행위허가·엘리베이터 사용 같은 관리사무소 일은 삼촌이 함께 챙겨 드립니다.</p></div>`;
 }
 
 function render() {
@@ -1520,6 +1504,7 @@ function sheetHTML(q) {
 <div class="qs-info">
 <div class="qs-date">${dateStr}</div>
 <div class="qs-site">${m.building} ${m.area}평 (${m.m2}㎡)</div>
+${sheetContext ? `<div class="qs-line qs-inq">의뢰건 : ${esc(sheetContext.name)}${sheetContext.sample ? " [샘플]" : ""} · ${esc(sheetContext.at)} 접수 · 접수번호 ${esc(sheetContext.id)}</div>` : ""}
 <div class="qs-line">현장명 : ${m.building} ${m.area}평 · ${m.grade} · ${scopeLabel(m.scope)} · ${(regions.find((r) => r.key === m.region) || regions[0]).label}</div>
 <div class="qs-line">조건 : 방 ${m.rooms}개 · 욕실 ${m.baths}개 · ${styles[state.style]} 스타일</div>
 <p class="qs-say">하기와 같이 견적 제출 드립니다.</p>
@@ -1582,9 +1567,12 @@ ${sheetNotes(q).map((n) => n + "<br>").join("")}
 
 function download() {
   const q = quoteData();
-  const body = `<div class="qs-actions">${B("print-quote", "PDF 저장 / 인쇄", "file-text", "dark action")}${B("save-png", "견적서 이미지(PNG) 저장", "image", "action")}${B("copy-quote", "카톡 공유용 텍스트 복사", "", "wide")}</div>
+  const banner = sheetContext
+    ? `<div class="inqSheetBar">${I("inbox")}<div><strong>의뢰건 견적서 · ${esc(sheetContext.name)}${sheetContext.sample ? " [샘플]" : ""}</strong><span>${esc(sheetContext.at)} 접수 · 접수번호 ${esc(sheetContext.id)} · 지금 단가로 다시 계산한 금액입니다</span></div><button type="button" class="inqSheetBack" data-do="sheet-back">현재 계산기로 돌아가기</button></div>`
+    : "";
+  const body = `${banner}<div class="qs-actions">${B("print-quote", "PDF 저장 / 인쇄", "file-text", "dark action")}${B("save-png", "견적서 이미지(PNG) 저장", "image", "action")}${B("copy-quote", "카톡 공유용 텍스트 복사", "", "wide")}</div>
 ${sheetHTML(q)}`;
-  show("상세 견적서", body, true, "sheetDialog");
+  show(sheetContext ? `상세 견적서 · 의뢰건 ${sheetContext.name}` : "상세 견적서", body, true, "sheetDialog");
 }
 
 function saveQuotePng() {
@@ -1851,8 +1839,17 @@ function consult() {
     `<div class="consult">
 <p class="copyDone" id="copyDone">${I("check")}견적 내용을 복사하고 있습니다…</p>
 <h4>${metaLine(q.meta)}<br>희망 시공 ${scheduleText()} · 합계금액 (VAT별도) ${won(q.total)} · ${q.duration.label}</h4>
-<label class="copyLabel" for="copyBox">복사된 견적 요약</label>
-<textarea id="copyBox" class="copyBox" rows="7" readonly>${esc(txt)}</textarea>
+<form class="inqForm" id="inqForm" novalidate>
+<div class="inqHead">${I("inbox")}<div><strong>간편 견적 의뢰</strong><small>연락처만 남겨 주시면 이 조건 그대로 상담 전화를 드립니다.</small></div></div>
+<div class="inqRow"><label class="inqField"><span>성함</span><input type="text" id="inqName" maxlength="20" autocomplete="name" placeholder="홍길동" required></label>
+<label class="inqField"><span>연락처</span><input type="tel" id="inqPhone" maxlength="20" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" required></label></div>
+<label class="inqField wide"><span>한 줄 메모 <em>선택</em></span><input type="text" id="inqMemo" maxlength="120" placeholder="예) 3월 중 입주, 발코니 확장도 문의"></label>
+<label class="inqAgree"><input type="checkbox" id="inqAgree" required><span>개인정보 수집·이용에 동의합니다. (이름·연락처는 견적 상담 목적으로만 사용하며 상담 완료 후 파기합니다)</span></label>
+<button type="submit" class="dark action wide" id="inqSubmit">${I("send")}견적 의뢰 접수하기</button>
+<p class="inqMsg" id="inqMsg" role="status"></p>
+</form>
+<div class="consultDivider"><span>또는 바로 연락하기</span></div>
+<textarea id="copyBox" class="copyBox" rows="6" readonly aria-label="복사된 견적 요약">${esc(txt)}</textarea>
 <p>전화로 바로 상담하시거나, 네이버 예약 폼에 복사한 견적을 붙여넣어 주시면 방문 실측 일정을 잡아 드립니다. <b class="plain">방문 실측은 무료</b>입니다.</p>
 <div class="consultBtns">
 <a class="btn dark" href="tel:050713571254">전화 상담 0507-1357-1254</a>
@@ -1862,6 +1859,7 @@ ${adminOn() ? B("download", "상세 견적서 먼저 열기 (관리자 전용)",
 ${contact}
 </div>`,
   );
+  bindInquiryForm();
   copyText(txt).then((ok) => {
     const el = $("#copyDone");
     if (!el) return;
@@ -1902,7 +1900,8 @@ function menu() {
       B("scroll-cases", "시공 사례") +
       B("plan-open", `플랜 비교함 ${compare.length}/${COMPARE_MAX}`, "columns-2") +
       B("consult", "상담 신청") +
-      (adminOn() ? B("download", "상세 견적서 (관리자 전용)") : "") +
+      (adminOn() ? B("download", "현재 계산기 상세 견적서 (관리자 전용)") : "") +
+      (adminOn() ? B("admin-inbox", "들어온 의뢰 내역", "inbox") : "") +
       B("save", "내 프로젝트") +
       B("profile", "로그인 / 별명") +
       "</div>" +
@@ -2047,6 +2046,275 @@ function adminLogin(message = "") {
 const admField = (label, key, value, unit = "만원") =>
   `<label class="adm"><span>${label}</span><input type="number" min="0" step="1" data-k="${key}" value="${value}"><em>${unit}</em></label>`;
 
+/* ══════════════════ 견적 의뢰 (Cloudflare Worker + KV `inquiries`) ═════════════
+ * 손님이 결과 화면의 상담 창에서 성함·연락처를 남기면 그때의 조건과 총액이
+ * Worker(`/api/inquiries`)를 거쳐 KV 에 쌓입니다. 대표님은 관리자 패널의
+ * `들어온 의뢰 내역`에서 누가·언제·어떤 조건으로 넣었는지 보고, 그 의뢰건의
+ * 14공정 상세 견적서를 바로 열어 PDF/인쇄할 수 있습니다.
+ */
+const INQ_STATUS = ["신규", "상담중", "완료"];
+const kstDate = (iso) => {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("ko-KR", {
+    timeZone: "Asia/Seoul",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+const onlyDigits = (v) => String(v || "").replace(/[^0-9]/g, "");
+let inquiries = null; // 관리자로 불러온 의뢰 목록
+let inquiryFilter = "전체";
+// 의뢰건 상세 견적서를 열어 둔 상태(견적서 안내줄·파일명에 표시)
+let sheetContext = null;
+
+async function apiGet(path) {
+  try {
+    const res = await fetch(`${WORKER}${path}`, {
+      cache: "no-store",
+      headers: { "X-Admin-Password": adminPass },
+    });
+    const data = await res.json().catch(() => null);
+    if (res.status === 401) return { ok: false, status: 401, error: "비밀번호가 올바르지 않습니다." };
+    return data || { ok: false, error: "서버 응답을 읽지 못했습니다." };
+  } catch {
+    return { ok: false, error: "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요." };
+  }
+}
+async function apiSend(method, path, body) {
+  try {
+    const res = await fetch(`${WORKER}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", "X-Admin-Password": adminPass || "" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.status === 401) return { ok: false, status: 401, error: "비밀번호가 올바르지 않습니다." };
+    return data || { ok: false, error: "서버 응답을 읽지 못했습니다." };
+  } catch {
+    return { ok: false, error: "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요." };
+  }
+}
+
+/** 손님 의뢰 폼: 조건·총액을 지금 화면 그대로 실어 보냅니다. */
+function bindInquiryForm() {
+  const form = $("#inqForm");
+  if (!form) return;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $("#inqName").value.trim();
+    const phone = $("#inqPhone").value.trim();
+    const memo = $("#inqMemo").value.trim();
+    const agree = $("#inqAgree").checked;
+    const msg = $("#inqMsg");
+    const btn = $("#inqSubmit");
+    const fail = (t) => {
+      msg.className = "inqMsg err";
+      msg.textContent = t;
+    };
+    if (name.length < 2) return fail("성함을 2자 이상 적어 주세요.");
+    if (onlyDigits(phone).length < 9 || onlyDigits(phone).length > 11)
+      return fail("연락처를 정확히 적어 주세요. (예: 010-1234-5678)");
+    if (!agree) return fail("개인정보 수집·이용에 동의해 주세요.");
+    const q = quoteData();
+    btn.disabled = true;
+    msg.className = "inqMsg";
+    msg.textContent = "접수하고 있습니다…";
+    const res = await apiSend("POST", "/api/inquiries", {
+      name,
+      phone,
+      memo,
+      agree,
+      state: planState(state),
+      schedule: state.schedule || "",
+      scheduleNote: state.scheduleNote || "",
+      total: q.total,
+      duration: q.duration.label,
+      page: location.href.split("#")[0],
+    });
+    btn.disabled = false;
+    if (res?.ok && res.inquiry) {
+      form.innerHTML = `<div class="inqDone">${I("check")}<div><strong>견적 의뢰가 접수됐어요</strong><span>접수번호 <b>${esc(res.inquiry.id)}</b> · ${esc(kstDate(res.inquiry.createdAt))}<br>확인 후 대표님이 바로 연락드립니다. 급하시면 0507-1357-1254로 전화 주세요.</span></div></div>`;
+      draw();
+      return;
+    }
+    if (res?.status === 401) return fail("접수 처리에 문제가 있었습니다. 전화로 문의해 주세요.");
+    fail(res?.error || "접수하지 못했습니다. 전화 주시면 바로 도와드리겠습니다.");
+  };
+}
+
+/** 의뢰 1건의 조건을 사람이 읽는 말로 */
+function inquiryChips(inq) {
+  const s = sanitizeState(inq.state || {});
+  const q = quote(s);
+  const region = (regions.find((r) => r.key === s.region) || regions[0]).label;
+  const opts = [
+    ...q.extraRows.map((e) => `${e.label.split(" (")[0]} ${e.count}${e.unit || ""}`.trim()),
+    ...q.furnitureRows.map((f) => `${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}`),
+  ];
+  return {
+    q,
+    chips: [
+      region,
+      `${s.building} ${s.area}평`,
+      `방 ${s.rooms} · 욕실 ${s.baths}`,
+      s.grade,
+      styles[s.style] || "",
+      s.scope === "partial" ? `부분 시공 ${ (s.processes||[]).length }개` : "전체 올수리",
+      `희망 ${scheduleTextFor(s)}`,
+    ],
+    opts,
+  };
+}
+const scheduleTextFor = (s) => {
+  if (!s.schedule) return "미정 · 상담에서 조율";
+  const found = schedules.find((x) => x.key === s.schedule);
+  return found ? found.label : s.schedule;
+};
+
+async function loadInquiries(force = false) {
+  if (inquiries && !force) return inquiries;
+  const res = await apiGet("/api/inquiries");
+  if (res?.status === 401) {
+    adminPass = "";
+    forgetAdminPass();
+    adminLogin("로그인이 만료되었습니다. 비밀번호를 다시 입력해 주세요.");
+    return null;
+  }
+  if (!res?.ok) return null;
+  inquiries = Array.isArray(res.inquiries) ? res.inquiries : [];
+  return inquiries;
+}
+
+function inquiryCardHTML(inq, i) {
+  const { q, chips, opts } = inquiryChips(inq);
+  const done = inq.status === "완료";
+  return `<article class="inqCard${inq.sample ? " sample" : ""}${done ? " done" : ""}">
+<div class="inqTop">
+<div class="inqWho"><strong>${esc(inq.name)}</strong>${inq.sample ? `<em class="inqBadge">[샘플]</em>` : ""}<span class="inqWhen">${esc(kstDate(inq.createdAt))} 접수</span></div>
+<div class="inqAmt"><small>예상 총액 (VAT별도)</small><b>${won(q.total)}</b></div>
+</div>
+<div class="inqContact"><a href="tel:${esc(onlyDigits(inq.phone))}">${I("phone")}${esc(inq.phone)}</a><span class="inqStatus st-${INQ_STATUS.indexOf(inq.status) < 0 ? 0 : INQ_STATUS.indexOf(inq.status)}">${esc(inq.status || "신규")}</span><span class="inqId">접수번호 ${esc(inq.id)}</span></div>
+<div class="inqChips">${chips.filter(Boolean).map((c) => `<span>${esc(c)}</span>`).join("")}</div>
+${opts.length ? `<div class="inqOpts">추가 옵션 · ${opts.map(esc).join(" / ")}</div>` : ""}
+${inq.memo ? `<p class="inqMemo">“${esc(inq.memo)}”</p>` : ""}
+<div class="inqBtns">
+<button type="button" class="dark" data-do="inq-sheet-${i}">${I("file-text")}이 의뢰건 상세 견적서</button>
+<button type="button" data-do="inq-load-${i}">${I("sliders-horizontal")}조건 불러오기</button>
+<button type="button" data-do="inq-status-${i}">${I("refresh-cw")}${done ? "완료 → 상담중" : "다음 상태"}</button>
+<button type="button" class="inqDel" data-do="inq-del-${i}">${I("trash-2")}삭제</button>
+</div></article>`;
+}
+
+async function adminInquiries(message = "") {
+  show(
+    "들어온 의뢰 내역",
+    `<div class="adminPanel"><p class="adminSub">불러오는 중…</p></div>`,
+    true,
+    "inqDialog",
+  );
+  const list = await loadInquiries(true);
+  if (!list) {
+    show(
+      "들어온 의뢰 내역",
+      `<div class="adminPanel"><p class="adminSub">의뢰 내역을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.</p>
+<p class="inqMsg err">${esc(message)}</p><div class="admBtns"><button type="button" data-do="inq-refresh">다시 불러오기</button><button type="button" data-do="admin">관리자 설정으로</button></div></div>`,
+      true,
+      "inqDialog",
+    );
+    return;
+  }
+  const shown = inquiryFilter === "전체" ? list : list.filter((x) => (x.status || "신규") === inquiryFilter);
+  const fresh = list.filter((x) => (x.status || "신규") === "신규").length;
+  show(
+    "들어온 의뢰 내역",
+    `<div class="adminPanel inqPanel">
+<div class="inqSummary">
+<div><small>전체</small><strong>${list.length}건</strong></div>
+<div><small>신규</small><strong class="hot">${fresh}건</strong></div>
+<div><small>샘플</small><strong>${list.filter((x) => x.sample).length}건</strong></div>
+<div class="inqRefresh"><button type="button" data-do="inq-refresh">${I("refresh-cw")}새로고침</button></div>
+</div>
+<div class="inqTabs">${["전체", ...INQ_STATUS].map((k) => `<button type="button" class="inqTab${inquiryFilter === k ? " on" : ""}" data-do="inq-filter-${k}">${k}${k === "전체" ? ` ${list.length}` : ""}</button>`).join("")}</div>
+${shown.length ? `<div class="inqGrid">${shown.map((x) => inquiryCardHTML(x, list.indexOf(x))).join("")}</div>` : `<p class="adminSub">아직 들어온 의뢰가 없습니다. 손님이 결과 화면의 <b>무료 상담 신청 → 견적 의뢰 접수하기</b>를 누르면 여기에 쌓입니다.</p>`}
+<p class="inqMsg">${esc(message)}</p>
+<div class="admBtns"><button type="button" data-do="admin">관리자 설정으로</button></div>
+<p class="svNote">※ <b>[샘플]</b>은 사이트 기본 예제 4가지 조건을 관리자가 바로 눌러 보도록 넣어 둔 예시입니다. 삭제해도 됩니다.</p>
+</div>`,
+    true,
+    "inqDialog",
+  );
+}
+
+/** 의뢰건 조건을 그대로 불러와 그 의뢰건의 상세 견적서를 연다 */
+let sheetRestore = null;
+function openInquirySheet(i) {
+  const inq = (inquiries || [])[i];
+  if (!inq) return;
+  const prevOverrides = state.overrides;
+  sheetRestore = { state: JSON.parse(JSON.stringify({ ...state, overrides: prevOverrides })) };
+  state = sanitizeState(inq.state || {});
+  state.overrides = {};
+  sheetContext = {
+    id: inq.id,
+    name: inq.name,
+    at: kstDate(inq.createdAt),
+    sample: !!inq.sample,
+  };
+  download();
+}
+/** 의뢰건 견적서를 닫고 원래 계산기 조건으로 되돌립니다. */
+function restoreSheetState(silent = false) {
+  if (sheetRestore?.state) {
+    const o = sheetRestore.state.overrides;
+    state = sanitizeState(sheetRestore.state);
+    state.overrides = o && typeof o === "object" ? o : {};
+    writeMaterials();
+  }
+  sheetRestore = null;
+  sheetContext = null;
+  render();
+  if (!silent) toast("현재 계산기 조건으로 돌아왔습니다");
+}
+
+function loadInquiryState(i) {
+  const inq = (inquiries || [])[i];
+  if (!inq) return;
+  const prevOverrides = state.overrides;
+  state = sanitizeState(inq.state || {});
+  state.overrides = prevOverrides;
+  writeMaterials();
+  mode = "survey";
+  step = 5;
+  restoredHint = `${inq.name} 의뢰 조건을 불러왔어요`;
+  if (modal.open) closeModal();
+  pushView();
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  toast("의뢰 조건을 계산기에 불러왔어요");
+}
+async function cycleInquiryStatus(i) {
+  const inq = (inquiries || [])[i];
+  if (!inq) return;
+  const cur = INQ_STATUS.indexOf(inq.status || "신규");
+  const next = INQ_STATUS[(cur + 1) % INQ_STATUS.length];
+  const res = await apiSend("PATCH", `/api/inquiries/${encodeURIComponent(inq.id)}`, { status: next });
+  if (!res?.ok) return adminInquiries(res?.error || "상태를 바꾸지 못했습니다.");
+  inquiries = inquiries.map((x, k) => (k === i ? { ...x, status: next } : x));
+  adminInquiries(`${inq.name} 의뢰 상태를 ‘${next}’로 바꿨습니다.`);
+}
+async function deleteInquiry(i) {
+  const inq = (inquiries || [])[i];
+  if (!inq) return;
+  if (!confirm(`${inq.name} 의뢰를 삭제할까요? 되돌릴 수 없습니다.`)) return;
+  const res = await apiSend("DELETE", `/api/inquiries/${encodeURIComponent(inq.id)}`);
+  if (!res?.ok) return adminInquiries(res?.error || "삭제하지 못했습니다.");
+  inquiries = inquiries.filter((_, k) => k !== i);
+  adminInquiries("의뢰를 삭제했습니다.");
+}
+
 function adminPanel(message = "") {
   const c = getConfig();
   const man = (v) => Math.round(Number(v || 0) / 10000);
@@ -2079,8 +2347,12 @@ ${admField("타지역 출장·경비", "travel", man(c.travel))}
 <label class="adm wide"><span>A/S 보증 문구</span><input type="text" maxlength="80" data-k="warranty" value="${esc(c.warranty)}"><em></em></label>
 </fieldset>
 <fieldset class="adminSheetBox"><legend>상세 견적서 (관리자 전용)</legend>
-<p class="adminSub">지금 고객 화면에 보이는 조건 그대로 14개 공정 집계표·세부 내역서를 열어 <strong>PDF 인쇄 / PNG 저장 / 카톡 복사</strong>할 수 있습니다. 관리자 로그인 상태에서만 열립니다.</p>
-${B("admin-sheet", "현재 조건 상세 견적서 (14개 공정 PDF/PNG) 열기", "file-text", "dark action")}
+<p class="adminSub">지금 계산기에 올려 둔 조건 그대로 14개 공정 집계표·세부 내역서를 열어 <strong>PDF 인쇄 / PNG 저장 / 카톡 복사</strong>할 수 있습니다. (의뢰건 견적서는 아래 <b>들어온 의뢰 내역</b>에서 그 의뢰 조건으로 열립니다.)</p>
+${B("admin-sheet", "현재 계산기 조건 상세 견적서 열기", "file-text", "dark action")}
+</fieldset>
+<fieldset class="adminSheetBox"><legend>들어온 의뢰 내역</legend>
+<p class="adminSub">손님이 결과 화면에서 남긴 간편 견적 의뢰를 <b>누가 · 언제 · 어떤 조건 · 총액</b>으로 보고, 그 의뢰건의 14공정 상세 견적서를 바로 열어 인쇄·PDF로 넘길 수 있습니다.</p>
+${B("admin-inbox", "들어온 의뢰 내역 열기", "inbox", "action")}
 </fieldset>
 <div class="admBtns"><button class="dark action" type="submit">저장</button><button type="button" data-do="admin-pw">비밀번호 변경</button><button type="button" data-do="admin-logout">로그아웃</button></div>
 <p class="adminMsg" id="adminMsg">${esc(message)}</p>
@@ -2343,19 +2615,6 @@ document.addEventListener("input", (e) => {
 });
 
 document.addEventListener("change", (e) => {
-  const ck = e.target instanceof Element ? e.target.closest("[data-check]") : null;
-  if (ck) {
-    checks[ck.dataset.check] = ck.checked;
-    writeChecks();
-    ck.closest(".ckRow")?.classList.toggle("on", ck.checked);
-    const panel = ck.closest("#ckPanel");
-    if (panel) {
-      const done = [...panel.querySelectorAll("[data-check]")].filter((x) => x.checked).length;
-      const out = panel.querySelector("[data-ck-count]");
-      if (out) out.textContent = String(done);
-    }
-    return;
-  }
   const el = amountField(e.target);
   if (!el) return;
   setAmountOverride(el.dataset.amt, el.value);
@@ -2382,8 +2641,19 @@ document.onclick = (e) => {
   }
   if (action === "plan-save") return savePlan();
   if (action === "plan-open") return showCompare();
+  if (action.startsWith("plan-view-")) return showCompare();
+  if (action.startsWith("plan-remove-")) return removePlan(n);
   if (action.startsWith("plan-del-")) return removePlan(n);
   if (action.startsWith("plan-load-")) return loadPlan(n);
+  /* ── 관리자: 들어온 의뢰 내역 ── */
+  if (action.startsWith("inq-filter-")) {
+    inquiryFilter = action.slice("inq-filter-".length);
+    return adminInquiries();
+  }
+  if (action.startsWith("inq-sheet-")) return openInquirySheet(n);
+  if (action.startsWith("inq-load-")) return loadInquiryState(n);
+  if (action.startsWith("inq-status-")) return cycleInquiryStatus(n);
+  if (action.startsWith("inq-del-")) return deleteInquiry(n);
   if (action.startsWith("building-")) {
     edited();
     state.building = buildings[n].key;
@@ -2449,7 +2719,7 @@ document.onclick = (e) => {
     const e = optionOf(key);
     const on = state.extras.includes(key);
     state.extras = on ? state.extras.filter((k) => k !== key) : [...state.extras, key];
-    if (e?.max) state.counts = { ...state.counts, [key]: on ? 0 : 1 };
+    if (e?.max) state.counts = { ...state.counts, [key]: on ? 0 : e.defaultCount || 1 };
     return render();
   }
   if (action.startsWith("count-")) {
@@ -2597,6 +2867,14 @@ document.onclick = (e) => {
       return download();
     case "admin-sheet":
       return adminOn() ? download() : adminLogin();
+    case "admin-inbox":
+      if (!adminOn()) return adminLogin();
+      return adminInquiries();
+    case "inq-refresh":
+      return adminInquiries();
+    case "sheet-back":
+      if (modal.open) closeModal();
+      return restoreSheetState();
     case "admin-logout":
       adminPass = "";
       forgetAdminPass();
@@ -2634,6 +2912,8 @@ document.addEventListener("keydown", (e) => {
 
 // 모달이 닫힐 때(ESC·배경·닫기 버튼) 쌓아 둔 히스토리 한 칸을 되돌린다
 modal.addEventListener("close", () => {
+  // 의뢰건 견적서를 닫으면 계산기 조건을 원래대로 되돌린다.
+  if (sheetContext) restoreSheetState(true);
   if (modal.dataset.noBack) {
     delete modal.dataset.noBack;
     return;
@@ -2708,6 +2988,12 @@ async function checkRestoredAdmin() {
 }
 
 async function init() {
+  // 2026-12-15: 입주 전 준비 체크리스트 기능을 없앴습니다. 남아 있는 저장값만 지웁니다.
+  try {
+    localStorage.removeItem("uncle-quote-checklist");
+  } catch {
+    /* 저장소를 못 쓰는 환경은 그냥 넘어갑니다 */
+  }
   // 주소로 들어온 관리자 요청인지 먼저 기억한다(render 가 주소를 다듬을 수 있다).
   const route = adminRouteWanted();
   syncView();
