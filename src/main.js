@@ -921,8 +921,10 @@ function modeTabsHTML() {
 }
 
 function headerHTML() {
-  // 상단 로고와 하단 고정 바의 홈 버튼은 같은 goHome() 동작을 사용합니다.
-  return `<header><button type="button" class="brand" data-do="home" title="맨 처음 화면(홈)으로" aria-label="집고치는삼촌 · 맨 처음 화면으로">${I("house")}집고치는삼촌</button><span class="slogan">부산 중심 · 전국 시공</span>
+  const homeLabel = "엉클디자인 by 집고치는삼촌 · 맨 처음 화면으로";
+  return `<header><button type="button" class="brand" data-do="home" title="${homeLabel}" aria-label="${homeLabel}">
+<img class="brandSym" src="./brand-symbol.png" alt="" width="36" height="36" decoding="async">
+<span class="brandName">UNCLE DESIGN</span></button><span class="slogan">부산 중심 · 전국 시공</span>
 ${modeTabsHTML()}
 <nav>${B("scroll-calc", "견적 계산기", "", mode === "detail" ? "active" : "")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
 ${B("admin", "관리자", "lock", "adminTop" + (adminOn() ? " on" : ""))}${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>`;
@@ -1700,7 +1702,7 @@ function sheetHTML(q) {
     weekday: "long",
   });
   return `<div class="quote-sheet" id="quote-sheet">
-<h1 class="qs-title">견 적 서</h1>
+<h1 class="qs-title">견 적 서<img class="qs-logo" src="./brand-logo-full.png" alt="엉클디자인 by 집고치는삼촌"></h1>
 <div class="qs-head">
 <div class="qs-info">
 <div class="qs-date">${dateStr}</div>
@@ -2098,7 +2100,7 @@ function workDetail(i) {
 
 function menu() {
   show(
-    "집고치는삼촌",
+    '<img class="menuLogo" src="./brand-logo-full.png" alt="엉클디자인 by 집고치는삼촌">',
     '<div class="stack">' +
       B("home", "처음 화면(홈)으로", "house", "wide") +
       `<button type="button" class="adminEntry${adminOn() ? " on" : ""}" data-do="admin">${I("lock")}<span>${adminOn() ? "관리자 설정 열기" : "관리자 로그인"}<small>단가·상세견적 · 4자리 비밀번호</small></span></button>` +

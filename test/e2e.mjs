@@ -873,6 +873,9 @@ async function suite(label, viewport) {
   if (mobile) {
     await page.locator('[data-do="menu"]:visible').first().click();
     await page.waitForTimeout(450);
+    const logo = page.locator('dialog[open] img.menuLogo[src$="brand-logo-full.png"]');
+    check(`[${label}] 메뉴 상단 풀 로고`, await logo.isVisible() &&
+      await logo.evaluate((img) => img.naturalWidth > 0 && img.height >= 44 && img.height <= 56));
     const entry = page.locator("dialog[open] .adminEntry");
     check(`[${label}] 메뉴 안 관리자 버튼`, (await entry.count()) === 1);
     check(
@@ -1002,6 +1005,14 @@ async function suite(label, viewport) {
     check(`[${label}] 의뢰 조건 칩(지역·평수·등급)`, /평/.test(chipText) && /(실속형|표준형|고급형)/.test(chipText), chipText.replace(/\n/g, " "));
     await page.locator('[data-do^="inq-sheet-"]').first().click();
     await page.waitForTimeout(1800);
+    const sheetLogo = page.locator('.qs-title img[src$="brand-logo-full.png"]');
+    check(`[${label}] 견적서 제목과 풀 로고 분리`, await sheetLogo.isVisible() &&
+      await sheetLogo.evaluate((img) => {
+        const text = document.createRange();
+        text.selectNode(img.parentElement.firstChild);
+        return img.naturalWidth > 0 && img.height >= 34 && img.height <= 42 &&
+          text.getBoundingClientRect().right < img.getBoundingClientRect().left;
+      }));
     const sheetTxt = (await page.locator("dialog[open]").innerText()).replace(/\n/g, " ");
     check(
       `[${label}] 의뢰건 상세 견적서 열림`,
@@ -1170,6 +1181,33 @@ async function suite(label, viewport) {
   for (const size of sizes) {
     await page.setViewportSize(size);
     await fresh();
+    const tag = `[${size.width}×${size.height}]`;
+    const brand = page.locator('header .brand[data-do="home"]');
+    const homeName = "엉클디자인 by 집고치는삼촌 · 맨 처음 화면으로";
+    check(`${tag} 헤더 심볼과 브랜드명`,
+      await brand.locator('img.brandSym[src$="brand-symbol.png"][alt=""]').isVisible() &&
+      await brand.locator(".brandName").innerText() === "UNCLE DESIGN");
+    check(`${tag} 로고 홈 버튼 접근성 이름`,
+      await brand.getAttribute("aria-label") === homeName && await brand.getAttribute("title") === homeName);
+    const layout = await brand.evaluate(async (button) => {
+      const image = button.querySelector("img");
+      await Promise.all([document.fonts.ready, image.decode()]);
+      const symbol = image.getBoundingClientRect();
+      const name = button.querySelector(".brandName").getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      const header = button.closest("header");
+      const project = header.querySelector(".project").getBoundingClientRect();
+      const center = (r) => r.top + r.height / 2;
+      return {
+        width: box.width, height: box.height, gap: project.left - box.right,
+        row: Math.abs(center(name) - center(symbol)) <= 2 &&
+          Math.abs(center(project) - center(box)) <= 2 && symbol.right <= name.left &&
+          name.right <= box.right + 1 && box.height <= header.getBoundingClientRect().height,
+      };
+    });
+    check(`${tag} 로고 한 줄·헤더 높이 이내`, layout.row, `${layout.width.toFixed(2)}×${layout.height}px`);
+    check(`${tag} 내 프로젝트와 겹침 없음`, layout.gap > 0, `${layout.gap.toFixed(2)}px`);
+    await noHScroll(`헤더 ${size.width}px`);
     // 1~4단계: 이전/다음 줄이 SNS 바를 가리지 않음
     for (let s = 1; s <= 4; s++) {
       if (s > 1) {
@@ -1317,15 +1355,36 @@ await suite("desktop", { width: 1280, height: 800 });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   await page.goto(base, { waitUntil: "domcontentloaded" });
-  const meta = await page.evaluate(() => ({
-    og: document.querySelector('meta[property="og:title"]')?.content || "",
-    img: document.querySelector('meta[property="og:image"]')?.content || "",
-    icon: document.querySelector('link[rel="icon"]')?.getAttribute("href") || "",
-  }));
-  check("공유 미리보기(og:title)", meta.og.length > 0, meta.og);
-  check("공유 이미지(og:image)", /^https:\/\//.test(meta.img), meta.img);
-  const icon = await page.request.get(new URL(meta.icon, base).toString());
-  check("파비콘 응답 200", icon.status() === 200, String(icon.status()));
+  const meta = await page.evaluate(() => Object.fromEntries(
+    [...document.querySelectorAll("meta[property], meta[name]")].map((m) =>
+      [m.getAttribute("property") || m.name, m.content]),
+  ));
+  const title = "엉클디자인 by 집고치는삼촌 | 인테리어 1분 예상 견적";
+  const image = "https://uncle-design.pages.dev/og-image.png";
+  check("공유 제목", meta["og:title"] === title && meta["twitter:title"] === title);
+  check("공유 설명", meta["og:description"]?.includes("엉클디자인") &&
+    meta["og:description"] === meta["twitter:description"]);
+  check("공유 사이트 정보", meta["og:site_name"] === "엉클디자인 by 집고치는삼촌" &&
+    meta["og:url"] === "https://uncle-design.pages.dev/" && meta["og:locale"] === "ko_KR");
+  check("OG 이미지 절대 주소", meta["og:image"] === image);
+  check("OG 이미지 크기와 형식", meta["og:image:width"] === "1200" &&
+    meta["og:image:height"] === "630" && meta["og:image:type"] === "image/png");
+  check("OG 이미지 대체 텍스트", meta["og:image:alt"] === "엉클디자인 by 집고치는삼촌 로고");
+  check("트위터 대형 이미지", meta["twitter:card"] === "summary_large_image" && meta["twitter:image"] === image);
+  check("PNG 파비콘", await page.locator('link[rel="icon"][type="image/png"]').getAttribute("href") === "./brand-symbol.png");
+  check("애플 터치 아이콘", await page.locator('link[rel="apple-touch-icon"]').getAttribute("href") === "./brand-icon-180.png");
+  for (const [file, width, height] of [
+    ["brand-symbol.png", 546, 546], ["brand-logo-full.png", 940, 764],
+    ["og-image.png", 1200, 630], ["brand-icon-180.png", 180, 180],
+  ]) {
+    if (!live) check(`dist/${file} 존재`, existsSync(path.join(ROOT, file)));
+    const res = await page.request.get(new URL(file, base).href);
+    const data = await res.body();
+    check(`${file} HTTP 200 및 PNG 크기`, res.status() === 200 &&
+      res.headers()["content-type"]?.startsWith("image/png") && data.length >= 24 &&
+      data.toString("hex", 0, 8) === "89504e470d0a1a0a" &&
+      data.readUInt32BE(16) === width && data.readUInt32BE(20) === height);
+  }
   await ctx.close();
 }
 
