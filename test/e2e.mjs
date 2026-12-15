@@ -951,6 +951,170 @@ async function suite(label, viewport) {
     (await page.locator(".modeTabs").count()) === 0 && (await page.locator("#adminPw").count()) === 0,
   );
 
+  /* ── 15-2. 상단 홈 버튼 · 맨 아래 고정 SNS 바 ── */
+  await fresh();
+  const boxOf = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return {
+        top: Math.round(r.top),
+        bottom: Math.round(r.bottom),
+        h: Math.round(r.height),
+        pos: cs.position,
+        disp: cs.display,
+        vh: window.innerHeight,
+      };
+    }, sel);
+  /** 화면에 실제로 걸쳐 있는 고정/붙박이 바가 SNS 바를 침범하는지 */
+  const clash = (el, bar) =>
+    !!el && el.disp !== "none" && el.h > 0 && el.top < el.vh && el.bottom > bar.top;
+
+  check(
+    `[${label}] 상단 홈 버튼 보임`,
+    (await page.locator(mobile ? "header .homeBtn:visible" : "header nav .navHome:visible").count()) === 1,
+  );
+  const sns = await page.evaluate(() => {
+    const bar = document.querySelector("#snsBar");
+    if (!bar) return null;
+    const r = bar.getBoundingClientRect();
+    return {
+      top: Math.round(r.top),
+      bottom: Math.round(r.bottom),
+      vh: window.innerHeight,
+      fixed: getComputedStyle(bar).position,
+      links: [...bar.querySelectorAll("a")].map((a) => ({
+        label: a.textContent.replace(/\s+/g, " ").trim(),
+        href: a.getAttribute("href"),
+        target: a.getAttribute("target"),
+        h: Math.round(a.getBoundingClientRect().height),
+      })),
+    };
+  });
+  check(`[${label}] 맨 아래 고정 SNS 바 있음`, !!sns && sns.fixed === "fixed", sns ? sns.fixed : "none");
+  check(`[${label}] SNS 바가 화면 맨 아래에 붙음`, !!sns && sns.bottom === sns.vh, sns ? `${sns.bottom}/${sns.vh}` : "");
+  const hrefs = (sns?.links || []).map((l) => l.href);
+  const want = [
+    "tel:050713571254",
+    "https://blog.naver.com/ffffixus",
+    "https://www.youtube.com/channel/UCTQDYakDlTt7gSH-zsIpyeA",
+    "https://instagram.com/design_by_uncle",
+  ];
+  check(
+    `[${label}] SNS 바에 상호·전화·블로그·유튜브·인스타그램 연결`,
+    want.every((u) => hrefs.includes(u)) && hrefs.length === 4,
+    hrefs.join(" | "),
+  );
+  check(
+    `[${label}] 상호 옆 전화번호 표시`,
+    /엉클디자인 by 집고치는삼촌/.test(sns?.links?.[0]?.label || "") &&
+      /0507-1357-1254/.test(sns?.links?.[0]?.label || ""),
+    sns?.links?.[0]?.label,
+  );
+  check(
+    `[${label}] SNS 링크는 새 창(_blank)`,
+    (sns?.links || []).slice(1).every((l) => l.target === "_blank"),
+    (sns?.links || []).map((l) => l.target).join(","),
+  );
+  if (mobile) {
+    check(
+      `[${label}] SNS 링크 누를 수 있는 크기(높이 32px 이상)`,
+      (sns?.links || []).slice(1).every((l) => l.h >= 32),
+      (sns?.links || []).map((l) => l.h).join(","),
+    );
+  }
+
+  // 1~4단계: 이전/다음 줄이 SNS 바를 가리지 않음
+  for (let s = 1; s <= 4; s++) {
+    if (s > 1) {
+      await page.click('[data-do="sv-next"]');
+      await page.waitForTimeout(280);
+    }
+    await page.evaluate(() => {
+      const el = document.querySelector("#survey");
+      window.scrollTo(0, Math.round(el.offsetTop + 60));
+    });
+    await page.waitForTimeout(260);
+    const foot = await boxOf(".svFoot");
+    const bar = await boxOf("#snsBar");
+    check(`[${label}] ${s}단계 이전/다음 줄이 SNS 바와 겹치지 않음`, !clash(foot, bar), foot ? `${foot.top}-${foot.bottom}(${foot.pos}) / bar ${bar.top}` : "none");
+  }
+
+  // 결과 화면: 무료 상담 고정 바 · 맨 아래 관리자 버튼
+  await page.click('[data-do="sv-result"]');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.scrollTo(0, 700));
+  await page.waitForTimeout(300);
+  const stickyBar = await boxOf(".svSticky");
+  const snsBar = await boxOf("#snsBar");
+  check(`[${label}] 결과 무료 상담 바가 SNS 바와 겹치지 않음`, !clash(stickyBar, snsBar), stickyBar ? `${stickyBar.top}-${stickyBar.bottom} / bar ${snsBar.top}` : "none");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForTimeout(400);
+  const adminHit = await page.evaluate(() => {
+    const el = document.querySelector("footer .adminLink");
+    const b = document.querySelector("#snsBar").getBoundingClientRect();
+    const a = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2);
+    return { bottom: Math.round(a.bottom), barTop: Math.round(b.top), hit: !!hit && !!hit.closest(".adminLink") };
+  });
+  check(`[${label}] 결과 맨 아래 관리자 버튼이 SNS 바에 가리지 않음`, adminHit.bottom <= adminHit.barTop && adminHit.hit, JSON.stringify(adminHit));
+
+  // 어느 화면에서든 상단 로고/홈 → 맨 처음 화면(1단계 · 맨 위)
+  const viewNow = () =>
+    page.evaluate(() => ({
+      title: document.querySelector("#survey .svTitle")?.textContent?.trim() || "",
+      scrollY: Math.round(window.scrollY),
+      detail: !!document.querySelector("#calc"),
+      dialog: !!document.querySelector("dialog[open]"),
+    }));
+  const goTop = async (sel) => {
+    await page.locator(sel).first().click();
+    await page.waitForTimeout(500);
+    const v = await viewNow();
+    return { ...v, ok: /어디에 있는/.test(v.title) && v.scrollY === 0 && !v.detail && !v.dialog };
+  };
+  await page.evaluate(() => window.scrollTo(0, 900));
+  await page.waitForTimeout(200);
+  let homeView = await goTop('header .brand:visible');
+  check(`[${label}] 결과 화면에서 로고 → 맨 처음 화면`, homeView.ok, `${homeView.title}@${homeView.scrollY}`);
+
+  await page.click('[data-do="sv-next"]');
+  await page.waitForTimeout(250);
+  await page.click('[data-do="sv-next"]');
+  await page.waitForTimeout(250);
+  await page.click('[data-do="sv-next"]');
+  await page.waitForTimeout(250);
+  await page.evaluate(() => window.scrollTo(0, 800));
+  await page.waitForTimeout(200);
+  homeView = await goTop('header .brand:visible');
+  check(`[${label}] 4단계에서 로고 → 맨 처음 화면`, homeView.ok, `${homeView.title}@${homeView.scrollY}`);
+  // 상단 `홈` 버튼도 같은 곳으로
+  await page.click('[data-do="sv-next"]');
+  await page.waitForTimeout(250);
+  homeView = await goTop(mobile ? "header .homeBtn:visible" : "header nav .navHome:visible");
+  check(`[${label}] 2단계에서 상단 홈 버튼 → 맨 처음 화면`, homeView.ok, `${homeView.title}@${homeView.scrollY}`);
+
+  // 상세 견적 모드에서 홈
+  if (mobile) {
+    await page.locator('[data-do="menu"]:visible').first().click();
+    await page.waitForTimeout(300);
+    await page.locator('dialog[open] [data-do="home"]').first().click();
+    await page.waitForTimeout(500);
+    const menuHome = await viewNow();
+    check(`[${label}] 메뉴의 '홈' → 맨 처음 화면`, /어디에 있는/.test(menuHome.title) && menuHome.scrollY === 0 && !menuHome.dialog, `${menuHome.title}@${menuHome.scrollY}`);
+    await page.locator('[data-do="menu"]:visible').first().click();
+    await page.waitForTimeout(300);
+    await page.locator('dialog[open] [data-do="scroll-calc"]').first().click();
+  } else {
+    await page.locator('header [data-do="scroll-calc"]:visible').first().click();
+  }
+  await page.waitForTimeout(700);
+  check(`[${label}] 상세 견적 모드 진입(홈 확인용)`, (await page.locator("#calc").count()) === 1);
+  homeView = await goTop('header .brand:visible');
+  check(`[${label}] 상세 견적 모드에서 로고 → 맨 처음 화면`, homeView.ok, `${homeView.title}@${homeView.scrollY}`);
+
   /* ── 16. 리소스·콘솔 ── */
   const brokenImgs = await page.evaluate(() =>
     [...document.images].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.currentSrc),

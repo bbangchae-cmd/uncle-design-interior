@@ -177,6 +177,48 @@ const contact = `<address class="contact"><strong>엉클디자인 by 집고치�
 <a target="_blank" rel="noopener noreferrer" href="https://www.instagram.com/design_by_uncle/">인스타그램</a>
 <a target="_blank" rel="noopener noreferrer" href="${NABER_FORM}">네이버 예약/문의</a></address>`;
 
+/* ---------------------------------------------- 맨 아래 고정 SNS 바로가기
+ * 손님이 어느 화면에 있든 화면 맨 아래에 상호·전화·블로그·유튜브·인스타그램을 항상 보여 줍니다.
+ * (수정할 곳: 아래 SNS_LINKS 의 주소만 바꾸면 됩니다.)
+ */
+const SNS_LINKS = [
+  {
+    label: "네이버블로그",
+    href: "https://blog.naver.com/ffffixus",
+    icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#03C75A" d="M5.4 21V3h4L14.5 11V3h4.1v18h-4L9.5 13v8z"/></svg>`,
+  },
+  {
+    label: "유튜브",
+    href: "https://www.youtube.com/channel/UCTQDYakDlTt7gSH-zsIpyeA",
+    icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF0000" d="M23 12s0-3.6-.46-5.3a2.7 2.7 0 0 0-1.9-1.9C18.9 4.4 12 4.4 12 4.4s-6.9 0-8.64.4a2.7 2.7 0 0 0-1.9 1.9C1 8.4 1 12 1 12s0 3.6.46 5.3a2.7 2.7 0 0 0 1.9 1.9c1.74.4 8.64.4 8.64.4s6.9 0 8.64-.4a2.7 2.7 0 0 0 1.9-1.9C23 15.6 23 12 23 12z"/><path fill="#fff" d="M9.9 8.2v7.6l6.4-3.8z"/></svg>`,
+  },
+  {
+    label: "인스타그램",
+    href: "https://instagram.com/design_by_uncle",
+    icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="5.4" fill="none" stroke="#E1306C" stroke-width="2"/><circle cx="12" cy="12" r="4.1" fill="none" stroke="#E1306C" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.25" fill="#E1306C"/></svg>`,
+  },
+];
+const PHONE = "0507-1357-1254";
+
+function snsBarHTML() {
+  return `<div class="snsBar" id="snsBar">
+<div class="snsBarIn">
+<a class="snsBrand" href="tel:050713571254" title="${PHONE} 로 전화 걸기">${I("phone")}<span>엉클디자인 by 집고치는삼촌</span><small>${PHONE}</small></a>
+<nav class="snsLinks" aria-label="소식·작업 사진 바로가기">${SNS_LINKS.map(
+    (l) =>
+      `<a class="snsLink" href="${l.href}" target="_blank" rel="noopener noreferrer" title="${l.label} 새 창에서 열기">${l.icon}<span>${l.label}</span></a>`,
+  ).join("")}</nav>
+</div></div>`;
+}
+
+/** 고정 바의 실제 높이를 재어 다른 하단 바(단계 버튼·결과 CTA)가 겹치지 않게 비켜 세웁니다. */
+function fitSnsBar() {
+  const el = $("#snsBar");
+  if (!el) return;
+  const h = Math.ceil(el.getBoundingClientRect().height);
+  document.documentElement.style.setProperty("--snsh", h + "px");
+}
+
 // 실제 시공 사례 (집고치는삼촌 네이버 블로그 후기 원문)
 const cases = [
   {
@@ -788,6 +830,25 @@ function syncView() {
     /* noop */
   }
 }
+/** 맨 처음 화면(간편 설문 1단계 · 맨 위)으로.
+ *  로고·`홈` 버튼·메뉴에서 부르며, 열려 있는 창(관리자 설정·메뉴·비교함 등)은 닫고 이동합니다.
+ *  다시 그리는 사이 부드러운 스크롤이 끊겨 엉뚱한 곳에 남던 문제가 있어, 그린 뒤 바로 맨 위로 올립니다.
+ */
+function goHome() {
+  const moving = mode !== "survey" || step !== 1;
+  if (modal.open) closeModal();
+  mode = "survey";
+  step = 1;
+  presetFlash = "";
+  restoredHint = "";
+  if (moving) pushView();
+  else syncView();
+  render();
+  window.scrollTo({ top: 0, behavior: "auto" });
+  document.documentElement.scrollTop = 0;
+  if (document.body) document.body.scrollTop = 0;
+}
+
 function applyView(s) {
   restoring = true;
   // 1단계로 돌아오면 추천 프리셋 카드는 미선택 상태로 보입니다(고른 조건 값은 그대로).
@@ -852,9 +913,12 @@ function modeTabsHTML() {
 }
 
 function headerHTML() {
-  return `<header>${B("home", "집고치는삼촌", "house", "brand")}<span>부산 중심 · 전국 시공</span>
+  // 2026-12-15: 어느 화면에서든 맨 처음 화면으로 돌아갈 수 있게
+  //   · 로고(집) 자체를 홈 버튼으로 (데스크톱·모바일 공통)
+  //   · 모바일은 로고 옆에 `홈` 버튼, 데스크톱은 상단 메뉴 맨 앞에 `홈`
+  return `<header><button type="button" class="brand" data-do="home" title="맨 처음 화면(홈)으로" aria-label="집고치는삼촌 · 맨 처음 화면으로">${I("house")}집고치는삼촌</button>${B("home", "홈", "", "homeBtn")}<span class="slogan">부산 중심 · 전국 시공</span>
 ${modeTabsHTML()}
-<nav>${B("scroll-calc", "견적 계산기", "", mode === "detail" ? "active" : "")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
+<nav>${B("home", "홈", "", "navHome")}${B("scroll-calc", "견적 계산기", "", mode === "detail" ? "active" : "")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
 ${B("admin", "관리자", "lock", "adminTop" + (adminOn() ? " on" : ""))}${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>`;
 }
 
@@ -1426,8 +1490,11 @@ function render() {
         : restoredBannerHTML() + asideHTML() + simHTML() + estimateHTML(q)
     }</main>` +
     footerHTML() +
-    (survey ? "" : `<div class="bar" id="bar">${barHTML(q)}</div>`);
+    (survey ? "" : `<div class="bar" id="bar">${barHTML(q)}</div>`) +
+    snsBarHTML();
   draw();
+  fitSnsBar();
+  requestAnimationFrame(fitSnsBar);
   bindArea();
   bindSheet();
   saveView();
@@ -2026,6 +2093,7 @@ function menu() {
   show(
     "집고치는삼촌",
     '<div class="stack">' +
+      B("home", "처음 화면(홈)으로", "house", "wide") +
       `<button type="button" class="adminEntry${adminOn() ? " on" : ""}" data-do="admin">${I("lock")}<span>${adminOn() ? "관리자 설정 열기" : "관리자 로그인"}<small>단가·상세견적 · 4자리 비밀번호</small></span></button>` +
       B("mode-survey", "1분 예상 견적") +
       B("scroll-calc", "견적 자세히 계산하기") +
@@ -2926,14 +2994,7 @@ document.onclick = (e) => {
     case "close":
       return modal.close();
     case "home":
-      closeModal();
-      mode = "survey";
-      step = 1;
-      presetFlash = "";
-      restoredHint = "";
-      syncView();
-      render();
-      return window.scrollTo({ top: 0, behavior: "smooth" });
+      return goHome();
     case "mode-survey":
       closeModal();
       mode = "survey";
@@ -3188,6 +3249,14 @@ async function init() {
     adminEntry();
   }
   checkRestoredAdmin();
+  // 하단 고정 바 높이는 글꼴·화면 폭에 따라 달라지므로 다시 재어 둡니다.
+  window.addEventListener("resize", fitSnsBar);
+  window.addEventListener("orientationchange", fitSnsBar);
+  try {
+    document.fonts?.ready?.then(fitSnsBar);
+  } catch {
+    /* 글꼴 API 가 없는 환경은 그냥 넘어갑니다. */
+  }
   const remote = await readRemoteConfig();
   if (remote) {
     setConfig(remote);
