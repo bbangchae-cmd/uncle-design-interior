@@ -564,8 +564,8 @@ function adjustmentLabel(q) {
 }
 
 const siteNote = (q) => q.siteCheckNote || "";
-const siteToggle = (g) => adminOn() && !sheetContext
-  ? `<label class="siteToggle"><input type="checkbox" data-site-check="${g.key}" ${g.siteCheck ? "checked" : ""} aria-label="${esc(g.label)} 현장 확인">현장 확인</label>`
+const siteToggle = (g) => adminOn()
+  ? `<label class="siteToggle"><input type="checkbox" data-site-check="${g.key}" ${g.siteCheck ? "checked" : ""} aria-label="${esc(g.label)} 현장 확인"><span class="toggleText">현장 확인</span></label>`
   : "";
 const stagePrice = (g) => g.siteCheck ? "현장 확인 후" : num(g.amount);
 
@@ -649,10 +649,10 @@ function cancelOverrideTimer() {
   overrideRevision++;
 }
 
-// Take a snapshot before an inquiry preview can temporarily replace state.
+// 관리자가 화면에서 고친 값을 서버에 저장합니다.
 // Serialize writes so a pending PUT cannot finish after a reset on this device.
 function saveAdjustments(method = "PUT", delay = 600) {
-  if (!adminOn() || sheetContext) return;
+  if (!adminOn()) return;
   cancelOverrideTimer();
   writeOverrides();
   const revision = overrideRevision;
@@ -1300,12 +1300,12 @@ function adjustmentHTML(q) {
 
 /**
  * 상세 견적서 창 안의 세밀조정 블록.
- * 손님에게는 절대 그리지 않고(관리자 로그인 필요), 의뢰건 미리보기(sheetContext)에서는
- * 그 의뢰의 기준 금액을 보는 자리라 조정 대신 '세밀조정으로 돌아가기'를 씁니다.
+ * 손님에게는 절대 그리지 않고(관리자 로그인 필요), 관리자에게는 의뢰 카드의 `견적서`
+ * 버튼으로 연 창에서도 그 자리에서 금액·수량·현장 확인을 고칠 수 있게 그립니다.
  * 안쪽 div 에 data-sheet-adj 를 두어 다시 그려도 펼침 상태가 유지됩니다.
  */
 function sheetAdjustHTML(q) {
-  if (!adminOn() || sheetContext) return "";
+  if (!adminOn()) return "";
   return `<details class="dashOptions sheetAdj" open><summary>세밀조정 · 14개 공정 금액 · 현장 확인</summary>
 <div class="sheetAdjBody" data-sheet-adj>${adjustmentInnerHTML(q)}</div>
 </details>`;
@@ -1851,7 +1851,7 @@ function sheetNotes(q) {
   return out;
 }
 
-const lineAdminOn = () => adminOn() && !sheetContext;
+const lineAdminOn = () => adminOn();
 
 /**
  * 상세 내역표의 품목 줄.
@@ -1895,7 +1895,7 @@ function sheetHTML(q) {
 <div class="qs-info">
 <div class="qs-date">${dateStr}</div>
 <div class="qs-site">${m.building} ${m.area}평 (${m.m2}㎡)</div>
-${sheetContext ? `<div class="qs-line qs-inq">의뢰건 : ${esc(sheetContext.name)}${sheetContext.sample ? " [샘플]" : ""} · ${esc(sheetContext.at)} 접수 · 접수번호 ${esc(sheetContext.id)}</div>` : ""}
+${loadedInquiry ? `<div class="qs-line qs-inq">의뢰건 : ${esc(loadedInquiry.name)}${loadedInquiry.sample ? " [샘플]" : ""} · ${esc(loadedInquiry.at)} 접수 · 접수번호 ${esc(loadedInquiry.id)}</div>` : ""}
 <div class="qs-line">현장명 : ${m.building} ${m.area}평 · ${m.grade} · ${scopeLabel(m.scope)} · ${(regions.find((r) => r.key === m.region) || regions[0]).label}</div>
 <div class="qs-line">조건 : 방 ${m.rooms}개 · 욕실 ${m.baths}개 · ${styles[state.style]} 스타일</div>
 <div class="qs-line">희망 시공 일정 : ${scheduleText()}${
@@ -1959,12 +1959,12 @@ ${sheetNotes(q).map((n) => n + "<br>").join("")}
 
 function download() {
   const q = quoteData(true);
-  const banner = sheetContext
-    ? `<div class="inqSheetBar">${I("inbox")}<div><strong>의뢰건 견적서 · ${esc(sheetContext.name)}${sheetContext.sample ? " [샘플]" : ""}</strong><span>${esc(sheetContext.at)} 접수 · 접수번호 ${esc(sheetContext.id)} · 지금 단가로 다시 계산한 금액입니다</span></div><button type="button" class="inqSheetBack" data-do="sheet-back">세밀조정으로 돌아가기</button></div>`
+  const banner = loadedInquiry
+    ? `<div class="inqSheetBar">${I("inbox")}<div><strong>의뢰건 견적서 · ${esc(loadedInquiry.name)}${loadedInquiry.sample ? " [샘플]" : ""}</strong><span>${esc(loadedInquiry.at)} 접수 · 접수번호 ${esc(loadedInquiry.id)} · 창 안에서 바로 수정됩니다</span></div><button type="button" class="inqSheetBack" data-do="sheet-back">세밀조정으로 돌아가기</button></div>`
     : "";
   const body = `${banner}${sheetAdjustHTML(q)}<div class="qs-actions">${B("print-quote", "PDF 저장 / 인쇄", "file-text", "dark action")}${B("save-png", "견적서 이미지(PNG) 저장", "image", "action")}${B("copy-quote", "카톡 공유용 텍스트 복사", "", "wide")}</div>
 ${sheetHTML(q)}`;
-  show(sheetContext ? `상세 견적서 · 의뢰건 ${esc(sheetContext.name)}` : "상세 견적서", body, true, "sheetDialog");
+  show(loadedInquiry ? "의뢰건 상세 견적서" : "상세 견적서", body, true, "sheetDialog");
 }
 
 function saveQuotePng() {
@@ -2491,8 +2491,6 @@ const kstDate = (iso) => {
 const onlyDigits = (v) => String(v || "").replace(/[^0-9]/g, "");
 let inquiries = null; // 관리자로 불러온 의뢰 목록
 let inquiryFilter = "전체";
-// 의뢰건 상세 견적서를 열어 둔 상태(견적서 안내줄·파일명에 표시)
-let sheetContext = null;
 
 async function apiGet(path) {
   try {
@@ -2660,36 +2658,15 @@ ${shown.length ? `<div class="inqGrid">${shown.map((x) => inquiryCardHTML(x, lis
 </div>`;
 }
 
-/** 의뢰건 조건을 그대로 불러와 그 의뢰건의 상세 견적서를 연다 */
-let sheetRestore = null;
-function openInquirySheet(i) {
+/**
+ * 의뢰건 조건을 계산기에 실어 둡니다.
+ * 이 건의 조건(state)만 갈아 끼우고, 관리자가 맞춰 둔 금액·현장 확인
+ * (overrides · siteChecks · lineOverrides · lineSiteChecks)은 그대로 둡니다.
+ * 성공하면 의뢰 객체를 돌려줍니다.
+ */
+function applyInquiryState(i) {
   const inq = (inquiries || [])[i];
-  if (!inq) return;
-  sheetRestore = state;
-  state = sanitizeState(inq.state || {});
-  state.overrides = {};
-  state.lineOverrides = {};
-  state.lineSiteChecks = [];
-  sheetContext = {
-    id: inq.id,
-    name: inq.name,
-    at: kstDate(inq.createdAt),
-    sample: !!inq.sample,
-  };
-  download();
-}
-/** 의뢰건 견적서를 닫고 원래 계산기 조건으로 되돌립니다. */
-function restoreSheetState(silent = false) {
-  if (sheetRestore) state = sheetRestore;
-  sheetRestore = null;
-  sheetContext = null;
-  render();
-  if (!silent) toast("기존 세밀조정 조건으로 돌아왔습니다");
-}
-
-function loadInquiryState(i) {
-  const inq = (inquiries || [])[i];
-  if (!inq) return;
+  if (!inq) return null;
   const { overrides, siteChecks, lineOverrides, lineSiteChecks } = state;
   state = sanitizeState(inq.state || {});
   Object.assign(state, { overrides, siteChecks, lineOverrides, lineSiteChecks });
@@ -2697,8 +2674,28 @@ function loadInquiryState(i) {
   mode = "detail";
   presetFlash = "";
   calMonth = monthOf(state.startDate);
-  restoredHint = `${inq.name} 의뢰 조건을 불러왔어요`;
   loadedInquiry = { id: inq.id, name: inq.name, at: kstDate(inq.createdAt), sample: !!inq.sample };
+  return inq;
+}
+
+/**
+ * 의뢰 카드의 `견적서` 버튼: 조건을 불러온 뒤 상세 견적서 창을 바로 엽니다.
+ * `조건 불러오기 → 상세 견적서 열기`와 같은 상태(loadedInquiry)를 쓰므로
+ * 창 안에서도 세밀조정·품목 수량·단가·현장 확인을 그대로 고칠 수 있고,
+ * 창을 닫으면 뒤 화면(견적서·세밀조정)이 방금 고친 값 그대로 남습니다.
+ */
+function openInquirySheet(i) {
+  if (!applyInquiryState(i)) return;
+  if (modal.open) closeModal();
+  render();
+  download();
+}
+
+/** `조건 불러오기`: 의뢰 조건을 계산기에 싣고 세밀조정 자리로 이동합니다. */
+function loadInquiryState(i) {
+  const inq = applyInquiryState(i);
+  if (!inq) return;
+  restoredHint = `${inq.name} 의뢰 조건을 불러왔어요`;
   if (modal.open) closeModal();
   pushView();
   render();
@@ -3162,7 +3159,7 @@ document.addEventListener("change", (e) => {
     return;
   }
   const key = e.target.dataset?.siteCheck;
-  if (key && adminOn() && !sheetContext && e.target.closest("#adjustments, #quote-sheet, [data-sheet-adj]")) {
+  if (key && adminOn() && e.target.closest("#adjustments, #quote-sheet, [data-sheet-adj]")) {
     const checks = new Set(state.siteChecks);
     if (e.target.checked) checks.add(key);
     else checks.delete(key);
@@ -3414,8 +3411,12 @@ document.onclick = (e) => {
     case "inq-refresh":
       return adminInquiries();
     case "sheet-back":
+      // 창은 그대로 값의 기준입니다. 닫고 뒤 화면의 세밀조정으로 내려갑니다.
       if (modal.open) closeModal();
-      return restoreSheetState();
+      requestAnimationFrame(() =>
+        ($("#adjustments") || $("#documents"))?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      );
+      return toast("세밀조정에서 이어서 고칠 수 있습니다");
     case "admin-logout":
       return logout();
     case "print-quote":
@@ -3457,8 +3458,6 @@ document.addEventListener("keydown", (e) => {
 
 // 모달이 닫힐 때(ESC·배경·닫기 버튼) 쌓아 둔 히스토리 한 칸을 되돌린다
 modal.addEventListener("close", () => {
-  // 의뢰건 견적서를 닫으면 계산기 조건을 원래대로 되돌린다.
-  if (sheetContext) restoreSheetState(true);
   if (!modal.open) modal.replaceChildren();
   if (modal.dataset.noBack) {
     delete modal.dataset.noBack;
@@ -3589,7 +3588,7 @@ async function init() {
     /* 글꼴 API 가 없는 환경은 그냥 넘어갑니다. */
   }
   const remote = await readRemoteConfig();
-  if (remote && !sheetContext) {
+  if (remote) {
     setConfig(remote);
     render();
   }
