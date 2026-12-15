@@ -8,6 +8,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 const ROOT = "/workspace/uncle-design-interior/dist";
+const WORKER = "https://uncle-design-ai.bbangchae.workers.dev";
+const ADMIN_PW = "0000";
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
@@ -189,6 +191,58 @@ async function suite(label, viewport) {
   const baseTotal = await totalNum();
   check(`[${label}] 결과 총액 표시`, baseTotal > 0, String(baseTotal));
 
+  /* ── 3-1. 시스템에어컨 대수 (기본 2대 450만 · 1대 추가 +150만) ── */
+  await home();
+  await next();
+  await next();
+  await next();
+  await page.click('[data-do="extra-aircon"]');
+  await page.waitForTimeout(280);
+  const airPrice2 = await page.locator('[data-do="extra-aircon"] .exPrice').innerText();
+  const airCount1 = (
+    await page.locator('[data-do="count-aircon-up"]').locator("xpath=..").innerText()
+  ).replace(/\n/g, " ");
+  await showResult();
+  const totalAir2 = await totalNum();
+  await home();
+  await next();
+  await next();
+  await next();
+  await page.click('[data-do="count-aircon-up"]');
+  await page.waitForTimeout(300);
+  const airPrice3 = await page.locator('[data-do="extra-aircon"] .exPrice').innerText();
+  const airCounter = (
+    await page.locator('[data-do="count-aircon-up"]').locator("xpath=..").innerText()
+  ).replace(/\n/g, " ");
+  await showResult();
+  const totalAir3 = await totalNum();
+  const man = (t) => Number((t.match(/\+\s*([\d,]+)만/) || [])[1]?.replace(/,/g, "") || 0);
+  check(`[${label}] 시스템에어컨 기본 2대 카운터`, /2\s*대/.test(airCount1), airCount1);
+  check(`[${label}] 시스템에어컨 카드에 현재 총액`, man(airPrice2) > 0, airPrice2);
+  check(`[${label}] 에어컨 카운터에 대수 표시`, /3\s*대/.test(airCounter), airCounter);
+  check(
+    `[${label}] 에어컨 1대 추가 = 카드 금액 상승분만큼 총액 상승`,
+    (totalAir3 - totalAir2) / 10000 === man(airPrice3) - man(airPrice2) && totalAir3 > totalAir2,
+    `${totalAir2} → ${totalAir3} / 카드 ${airPrice2} → ${airPrice3}`,
+  );
+  check(
+    `[${label}] 새로고침해도 에어컨 대수 유지`,
+    await (async () => {
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForTimeout(500);
+      return (await totalNum()) === totalAir3;
+    })(),
+    `${await totalNum()} vs ${totalAir3}`,
+  );
+  // 원래대로 에어컨을 끄고 이어서 진행
+  await home();
+  await next();
+  await next();
+  await next();
+  await page.click('[data-do="extra-aircon"]');
+  await page.waitForTimeout(220);
+  await showResult();
+
   /* ── 4. 추가 공정 금액 = 실제 총액 증가분 ── */
   await home();
   await toResult();
@@ -208,8 +262,8 @@ async function suite(label, viewport) {
     `표시 ${insShown} / 실제 ${withExtra - beforeExtra}`,
   );
   check(
-    `[${label}] 확장 선택 시 준비 체크리스트에 행위허가`,
-    /행위허가/.test(await page.locator("#ckPanel").innerText()),
+    `[${label}] 확장 선택 시 준비 체크리스트 없음(제거됨)`,
+    (await page.locator("#ckPanel").count()) === 0,
   );
   await home();
   await next();
@@ -239,14 +293,23 @@ async function suite(label, viewport) {
     maxWeek > 0 && maxWeek <= durMax,
     `마지막 ${maxWeek}주 / 기간 ${durText}`,
   );
-  check(`[${label}] 입주 전 체크리스트 5개 이상`, (await page.locator("#ckPanel .ckRow").count()) >= 5);
+  check(`[${label}] 입주 전 체크리스트 섹션 없음`,
+    (await page.locator("#ckPanel, .ckRow, .ckList").count()) === 0,
+  );
   check(`[${label}] 포함 공정 체크리스트 6행`, (await page.locator(".inclRow").count()) === 6);
-  await page.locator(".ckRow input").first().check();
-  await page.waitForTimeout(200);
+  // 전체 올수리 예상 기간은 최소 5주
+  check(`[${label}] 전체 올수리 최소 5주`, durMax >= 5, durText);
+  // 비교함은 총액 바로 아래(상단)에 있다
+  const planToolsTop = await page.evaluate(() => {
+    const p = document.querySelector(".planTools");
+    const t = document.querySelector("#tlPanel");
+    if (!p || !t) return null;
+    return { plan: p.getBoundingClientRect().top, timeline: t.getBoundingClientRect().top };
+  });
   check(
-    `[${label}] 체크리스트 카운트`,
-    /^1\/\d+/.test((await page.locator("#ckPanel h3 small").innerText()).replace(" 완료", "")),
-    await page.locator("#ckPanel h3 small").innerText(),
+    `[${label}] 비교함이 결과 화면 상단(일정 위)`,
+    !!planToolsTop && planToolsTop.plan < planToolsTop.timeline,
+    planToolsTop ? `plan ${Math.round(planToolsTop.plan)} / tl ${Math.round(planToolsTop.timeline)}` : "없음",
   );
 
   /* ── 6. 인기 자재 ── */
@@ -305,6 +368,27 @@ async function suite(label, viewport) {
     `[${label}] 전화·폼 링크는 실제 연결하지 않음(존재만 확인)`,
     (await page.locator('dialog[open] a[href^="tel:"]').count()) >= 1,
   );
+
+  /* ── 8-1. 간편 견적 의뢰 접수 (Worker /api/inquiries) ── */
+  check(`[${label}] 상담 창에 견적 의뢰 폼`, (await page.locator("#inqForm").count()) === 1);
+  await page.fill("#inqName", "E2E 자동점검");
+  await page.fill("#inqPhone", "010-0000-9999");
+  await page.fill("#inqMemo", "자동 점검용 의뢰 — 확인 후 삭제합니다");
+  await page.check("#inqAgree");
+  await page.click("#inqSubmit");
+  await page.waitForTimeout(3000);
+  const inqDone = (await page.locator(".inqDone").count())
+    ? (await page.locator(".inqDone").innerText()).replace(/\n/g, " ")
+    : (await page.locator("#inqMsg").innerText());
+  const inqId = (inqDone.match(/INQ-\d{6}-[0-9A-Z]{4}/) || [])[0] || "";
+  check(`[${label}] 견적 의뢰 접수번호 발급`, !!inqId, inqDone.slice(0, 70));
+  if (inqId) {
+    // 테스트로 만든 의뢰는 바로 정리합니다(실제 의뢰만 남김).
+    const del = await page.request.delete(`${WORKER}/api/inquiries/${inqId}`, {
+      headers: { "X-Admin-Password": ADMIN_PW },
+    });
+    check(`[${label}] 테스트 의뢰 정리`, del.status() === 200, String(del.status()));
+  }
   await page.mouse.click(3, 3);
   await page.waitForTimeout(450);
   check(`[${label}] 배경 클릭으로 팝업 닫힘`, (await page.locator("dialog[open]").count()) === 0);
@@ -317,7 +401,7 @@ async function suite(label, viewport) {
     /예상 견적이 나왔습니다/.test(await page.locator(".svTitle").first().innerText()),
   );
   check(`[${label}] 새로고침 후 총액 유지`, (await totalNum()) === planOneTotal, `${await totalNum()} vs ${planOneTotal}`);
-  check(`[${label}] 체크리스트 체크 유지`, await page.locator(".ckRow input").first().isChecked());
+  check(`[${label}] 제거된 체크리스트는 새로고침 후에도 없음`, (await page.locator("#ckPanel").count()) === 0);
   check(
     `[${label}] 복원 안내 배너`,
     (await page.locator(".svBanner").count()) === 0 || /불러왔어요/.test(await page.locator(".svBanner").first().innerText()),
@@ -431,14 +515,14 @@ async function suite(label, viewport) {
   );
 
   // (b) 로그인 → 이 브라우저에 기억 → 새로고침해도 다시 묻지 않는다
-  await page.fill("#adminPw", "1254");
+  await page.fill("#adminPw", ADMIN_PW);
   await page.locator("#adminLoginForm button[type=submit]").click();
   await page.waitForTimeout(1700);
   const adminPanelOpen = (await page.locator(".adminPanel").count()) > 0;
   check(`[${label}] 관리자 로그인`, adminPanelOpen);
   check(
     `[${label}] 로그인 상태 이 기기에 저장`,
-    (await page.evaluate(() => localStorage.getItem("uncle-admin-pass"))) === "1254",
+    (await page.evaluate(() => localStorage.getItem("uncle-admin-pass"))) === "0000",
   );
   if (adminPanelOpen) {
     check(`[${label}] 관리자 단가 3등급`, (await page.locator('[data-k^="grade-"]').count()) === 3);
@@ -508,6 +592,41 @@ async function suite(label, viewport) {
       resetTotal === beforeTotal,
       `${resetTotal} vs ${beforeTotal}`,
     );
+
+    /* ── 15-1. 관리자: 들어온 의뢰 내역 · 샘플 4건 · 의뢰건 상세 견적서 ── */
+    const inboxBtn = page.locator('[data-do="admin-inbox"]').first();
+    check(`[${label}] 관리자 패널에 의뢰 내역 버튼`, (await inboxBtn.count()) >= 1);
+    await inboxBtn.click();
+    await page.waitForTimeout(3000);
+    const cards = await page.locator(".inqCard").count();
+    check(`[${label}] 의뢰 내역 카드`, cards >= 4, String(cards));
+    check(`[${label}] 샘플 의뢰 4건`, (await page.locator(".inqCard.sample").count()) === 4);
+    const firstCard = (await page.locator(".inqCard").first().innerText()).replace(/\n/g, " ");
+    check(
+      `[${label}] 의뢰 카드에 누가·언제·조건·총액`,
+      /샘플|접수번호/.test(firstCard) && /원/.test(firstCard) && /평/.test(firstCard),
+      firstCard.slice(0, 110),
+    );
+    const chipText = await page.locator(".inqCard").first().locator(".inqChips").innerText();
+    check(`[${label}] 의뢰 조건 칩(지역·평수·등급)`, /평/.test(chipText) && /(실속형|표준형|고급형)/.test(chipText), chipText.replace(/\n/g, " "));
+    await page.locator('[data-do^="inq-sheet-"]').first().click();
+    await page.waitForTimeout(1800);
+    const sheetTxt = (await page.locator("dialog[open]").innerText()).replace(/\n/g, " ");
+    check(
+      `[${label}] 의뢰건 상세 견적서 열림`,
+      /의뢰건 견적서/.test(sheetTxt) && /집 계 표/.test(sheetTxt),
+      sheetTxt.slice(0, 90),
+    );
+    check(`[${label}] 의뢰건 견적서에 접수번호`, /SAMPLE-|INQ-/.test(sheetTxt));
+    await page.locator('[data-do="sheet-back"]').first().click();
+    await page.waitForTimeout(1000);
+    check(
+      `[${label}] 의뢰건 견적서 닫으면 현재 계산기로 복귀`,
+      (await page.locator("dialog[open]").count()) === 0,
+    );
+    // 관리자 패널로 돌아가서 로그아웃
+    await page.locator(".adminLink").first().click();
+    await page.waitForTimeout(1200);
     // 로그아웃 → 기억 삭제
     await page.locator('[data-do="admin-logout"]').first().click();
     await page.waitForTimeout(900);

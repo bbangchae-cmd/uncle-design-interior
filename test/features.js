@@ -10,7 +10,6 @@ import {
   extraAmount,
   presets,
   timeline,
-  prepChecklist,
 } from "../src/model.js";
 
 const base = {
@@ -134,31 +133,62 @@ test("예상 공정 일정은 고른 시공 범위의 공정만 순서대로 보
   assert.deepEqual(days, [...days].sort((a, b) => a - b));
 });
 
-test("입주 전 준비 체크리스트는 고른 옵션에 맞춰 항목이 달라진다", () => {
-  const plain = prepChecklist(quote(base));
-  const ids = plain.map((i) => i.id);
-  assert.equal(new Set(ids).size, ids.length);
-  assert.ok(ids.includes("mgmt"));
-  assert.ok(ids.includes("clean"));
-  assert.ok(!ids.includes("permit"));
-  assert.ok(!ids.includes("sash"));
-  assert.ok(!ids.includes("aircon"));
+test("시스템에어컨은 1~6대까지 고를 수 있고 대수만큼 금액이 늘어난다", () => {
+  const one = quote({ ...base, extras: ["aircon"], counts: { aircon: 1 } });
+  const two = quote({ ...base, extras: ["aircon"], counts: { aircon: 2 } });
+  const three = quote({ ...base, extras: ["aircon"], counts: { aircon: 3 } });
+  const six = quote({ ...base, extras: ["aircon"], counts: { aircon: 6 } });
 
-  const rich = prepChecklist(
-    quote({ ...base, extras: ["insulation", "sash", "aircon"], processes: ["furniture"], scope: "partial" }),
-  );
-  const richIds = rich.map((i) => i.id);
-  assert.ok(richIds.includes("permit"));
-  assert.ok(richIds.includes("sash"));
-  assert.ok(richIds.includes("aircon"));
-  assert.ok(richIds.includes("measure"));
-  rich.forEach((i) => assert.ok(i.label && i.note && i.when));
+  // 기본(대수 미지정)은 예전과 같은 2대 = 450만 원
+  const def = quote({ ...base, extras: ["aircon"], counts: {} });
+  assert.equal(two.extraRows[0].amount, 4_500_000);
+  assert.equal(def.extraRows[0].amount, 4_500_000);
+  assert.equal(two.extraRows[0].count, 2);
+  assert.equal(two.extraRows[0].unit, "대");
+
+  // 1대는 거실 4way + 단내림 = 300만 원, 1대 추가당 150만 원
+  assert.equal(one.extraRows[0].amount, 3_000_000);
+  assert.equal(three.extraRows[0].amount, 6_000_000);
+  assert.equal(six.extraRows[0].amount, 10_500_000);
+  assert.equal(three.total - two.total, 1_500_000);
+
+  // 설비(13) 내역: 거실 4way 1대 + 실내기 N대 + 단내림
+  const g = three.groups.find((x) => x.key === "facility");
+  const units = g.lines.filter((l) => l.name === "시스템에어컨");
+  assert.equal(units.length, 2);
+  assert.equal(units[0].qty, 1);
+  assert.equal(units[0].unit, "대");
+  assert.equal(units[1].qty, 2);
+  assert.equal(units[1].unit, "대");
+  assert.equal(units[1].price, 1_500_000);
+  assert.equal(g.lines.find((l) => l.name === "단내림 마감").qty, 1);
+
+  // 카드/요약 문구: 대수와 구성이 어색하지 않게
+  assert.match(three.extraRows[0].detail, /3대|실내기 2대/);
+  assert.equal(def.extraRows[0].detail, "거실 4way 1대 + 실내기 1대 · 단내림 포함");
+  assert.equal(one.extraRows[0].detail, "거실 4way 1대 · 단내림 포함");
+
+  // 범위를 벗어난 대수는 1~6대로 보정 (0·미지정은 기본 2대)
+  assert.equal(quote({ ...base, extras: ["aircon"], counts: { aircon: 0 } }).extraRows[0].count, 2);
+  assert.equal(quote({ ...base, extras: ["aircon"], counts: { aircon: 99 } }).extraRows[0].count, 6);
 });
 
-test("시공 지역 2곳 모두 체크리스트·일정이 정상 동작한다", () => {
+test("전체 올수리 예상 공사 기간은 최소 5주 이상이다", () => {
+  for (const p of presets.filter((x) => (x.input.scope || "full") === "full")) {
+    const q = quote({ ...base, ...p.input });
+    assert.ok(q.duration.days >= 35, `${p.key} 최소 5주`);
+    const t = timeline(q);
+    const lastWeek = Math.max(
+      ...t.phases.map((ph) => Number((ph.when.match(/\d+/g) || ["0"]).at(-1))),
+    );
+    assert.ok(lastWeek >= 5, `${p.key} 타임라인도 5주차 이상`);
+  }
+});
+
+test("시공 지역 2곳 모두 일정이 정상 동작한다", () => {
   for (const r of regions) {
     const q = quote({ ...base, region: r.key });
     assert.ok(timeline(q).phases.length >= 3);
-    assert.ok(prepChecklist(q).length >= 4);
+    assert.ok(q.duration.days >= 35);
   }
 });

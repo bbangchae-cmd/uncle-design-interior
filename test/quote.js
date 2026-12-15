@@ -200,9 +200,15 @@ test("한글 금액 변환", () => {
 });
 
 test("예상 공사 기간은 평수와 공정 수에 따라 달라진다", () => {
-  assert.equal(duration({ scope: "full", area: 18 }).short, "2~3주");
-  assert.equal(duration({ scope: "full", area: 30 }).short, "3~4주");
-  assert.equal(duration({ scope: "full", area: 40 }).short, "4~5주");
+  // 전체 올수리는 자재 수급·검수까지 고려해 최소 5주로 잡는다.
+  assert.equal(duration({ scope: "full", area: 18 }).short, "5주");
+  assert.equal(duration({ scope: "full", area: 30 }).short, "5~6주");
+  assert.equal(duration({ scope: "full", area: 40 }).short, "6~7주");
+  [18, 24, 30, 34, 39, 45, 60].forEach((area) => {
+    const d = duration({ scope: "full", area });
+    assert.ok(d.days >= 35, `${area}평 전체 올수리는 최소 5주(35일) 이상`);
+    assert.match(d.label, /^(5|6|7)주$|^(5|6)~(6|7)주$/);
+  });
   const paper = duration({ scope: "partial", processes: ["wallpaper"] });
   assert.match(paper.label, /약 \d~\d일/);
   const bath = duration({ scope: "partial", processes: ["bath", "tile", "flooring"] });
