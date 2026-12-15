@@ -1424,11 +1424,13 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 /* 추천 프리셋 */
 .presetQ{margin-bottom:1.3em}
 .presetGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.presetCard{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 12px 11px;border:1.5px solid #e2e8f0;border-radius:13px;background:#fff;text-align:left;font-weight:600;min-height:76px}
+.presetCard{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 12px 11px;border:1.5px solid #e2e8f0;border-radius:13px;background:#fff;text-align:left;font-weight:600;min-height:76px;-webkit-tap-highlight-color:transparent}
 .presetCard svg{width:1.1em;height:1.1em;color:#4338ca;flex:none}
 .presetCard strong{font-size:.86em;font-weight:850;letter-spacing:-.03em;color:#111827;line-height:1.25}
 .presetCard small{font-size:.72em;color:#4b5563;font-weight:600;line-height:1.35;word-break:keep-all}
 @media (hover:hover){.presetCard:hover{border-color:#b9b7d4}}
+/* 손가락으로 눌렀다 돌아온 뒤에도 '선택된 것처럼' 보이지 않게: 터치 환경의 잔여 hover·탭 하이라이트 제거 */
+@media (pointer:coarse){.presetCard:hover{background:#fff;border-color:#e2e8f0;filter:none;box-shadow:none}}
 .presetCard.on{border-color:#3730a3;background:#f5f3ff;box-shadow:0 0 0 1px #3730a3 inset}
 
 /* 플랜 비교함 — 결과 제목 오른쪽 끝(제목 위 킬러 줄 우측)의 작은 버튼 2개 */
