@@ -66,16 +66,16 @@ header button {
   white-space: nowrap;
 }
 header .brand {
-  font-size: 1.87em;
-  font-weight: 850;
+  flex: none;
+  min-height: 44px;
   padding: 0;
-  gap: 0.4em;
-  letter-spacing: -0.05em;
+  gap: 8px;
+  color: #25263b;
 }
-.brand svg {
-  stroke-width: 2.1;
-}
-header span {
+header .brand:focus-visible { outline: 2px solid #4338ca; outline-offset: 2px; }
+.brandSym { width: 36px; height: 36px; }
+.brandName { font-size: 21px; font-weight: 850; letter-spacing: 0.05em; line-height: 1; }
+header .slogan {
   font-size: 1.12em;
   color: #374151;
 }
@@ -453,6 +453,8 @@ dialog::backdrop {
 dialog h2 {
   margin: 6px 0 24px;
 }
+.menuLogo { display: block; height: 52px; width: auto; margin: 0 auto; }
+dialog:has(.menuLogo) > .close { position: absolute; right: 16px; top: 16px; }
 .close {
   float: right;
   padding: 0.45em;
@@ -512,7 +514,7 @@ figure {
   margin: 0;
 }
 @media (max-width: 1250px) {
-  header span {
+  header .slogan {
     display: none;
   }
   .title {
@@ -585,9 +587,6 @@ figure {
   }
   header {
     padding: 0 12px;
-  }
-  .brand {
-    font-size: 20px !important;
   }
   .mobile,
   .project {
@@ -952,7 +951,8 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 /* ═══════════ 실제 견적서 양식 (14개 공정) ═══════════ */
 .sheetDialog{width:min(1080px,96vw);padding:22px}
 .quote-sheet{border:0;padding:0;margin:0 0 16px;background:#fff;color:#15151b;font-size:13px}
-.qs-title{font-size:30px;font-weight:800;letter-spacing:.35em;text-align:center;margin:6px 0 18px;padding-left:.35em}
+.qs-logo{position:absolute;right:0;top:50%;transform:translateY(-50%);height:38px;width:auto}
+.qs-title{position:relative;line-height:38px;font-size:30px;font-weight:800;letter-spacing:.35em;text-align:center;margin:6px 0 18px;padding-left:.35em}
 .qs-head{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;border:0;padding:0;margin:0 0 12px;flex-wrap:wrap}
 .qs-info{flex:1 1 320px;min-width:260px}
 .qs-date{font-size:14px;font-weight:700;border-bottom:1px solid #111827;padding-bottom:6px;margin-bottom:12px;letter-spacing:0}
@@ -1086,7 +1086,8 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
   dialog::backdrop{display:none!important;background:none!important}
   dialog>h2,dialog>.close,.qs-actions,.caseBlock,.workBlock,.asideSub{display:none!important}
   .quote-sheet{border:0!important;padding:0!important;margin:0!important;font-size:10.5px!important}
-  .qs-title{font-size:23px!important;margin:0 0 10px!important}
+  .qs-title{font-size:23px!important;line-height:34px;margin:0 0 4px!important}
+  .qs-logo{height:34px}
   .qs-table{font-size:10px!important;margin-bottom:8px!important}
   .qs-table thead th{font-size:9px!important;padding:3px 2px!important}
   .qs-table thead th em{font-size:7.5px!important}
@@ -1342,7 +1343,9 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 }
 @media (max-width:740px){
   header{gap:6px}
-  header .brand{flex:none}
+  header .brand{gap:6px}
+  .brandSym{width:30px;height:30px}
+  .brandName{font-size:17px}
   .modeTabs{padding:3px;border-radius:11px;margin:0 auto}
   .modeBtn{padding:4px 8px;border-radius:8px}
   .modeBtn small{display:none}
@@ -1374,7 +1377,8 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 }
 @media (max-width:560px){
   header{flex-wrap:wrap;height:auto;padding:6px 10px 8px;gap:6px}
-  header .brand{font-size:18px!important;flex:1 1 auto}
+  .brandSym{width:26px;height:26px}
+  .brandName{font-size:14px;letter-spacing:.04em}
   .modeTabs{order:3;width:100%;margin:5px 0 0;justify-content:stretch}
   .modeBtn{flex:1;align-items:center;padding:5px 6px}
   .project{font-size:11px}
@@ -1537,7 +1541,6 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
 
 @media (max-width: 740px) {
   /* 상단 버튼을 손가락으로 누를 수 있는 크기로 */
-  header .brand{padding:6px 2px;min-height:44px}
   header .project,header .mobile,header .profile{min-height:44px;padding:8px 9px;border-radius:9px}
   header .project svg,header .mobile svg{width:1.15em;height:1.15em}
   header .mobile{padding:8px 10px}
