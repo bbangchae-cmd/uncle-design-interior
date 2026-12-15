@@ -99,7 +99,7 @@ async function syncSuite() {
     // 비로그인 손님: 상세 견적서를 열 수 있는 입구도, 창 안 조정 UI 도, 조정 요청도 없어야 합니다.
     check(
       "고객 화면에 견적서·조정 UI 없음",
-      (await page.locator('[data-do="admin-sheet"], #quote-sheet, [data-amt], .sheetAdj, [data-sheet-adj]').count()) === 0,
+      (await page.locator('[data-do="admin-sheet"], #quote-sheet, [data-amt], .sheetAdj, [data-sheet-adj], [data-line-price], [data-line-qty], [data-line-site-check]').count()) === 0,
     );
     await page.goto(base + "?admin=1");
     await page.fill("#adminPw", ADMIN_PW);
@@ -231,7 +231,210 @@ async function syncSuite() {
     for (const ctx of devices) await ctx.close();
   }
 }
+/* ── 세부 품목 단가·수량 수정과 품목 단위 현장 확인 (관리자 상세 견적서) ──
+ * 손님 화면 0건 → 품목 수정 → 소계·합계 재계산 → 서버 동기화 → 품질 확인(파란 줄·제외·
+ * 인쇄/PNG/카톡) → 조정 전체 초기화까지 한 번에 검사합니다.
+ */
+async function lineSuite() {
+  const devices = [];
+  const kv = new Map();
+  const open = async (role = "guest") => {
+    const calls = [];
+    const ctx = await browser.newContext();
+    devices.push(ctx);
+    await localWorker(ctx, kv, (method) => calls.push(method));
+    const page = await ctx.newPage();
+    await page.goto(base, { waitUntil: "networkidle" });
+    if (role === "admin") {
+      await page.goto(base + "?admin=1", { waitUntil: "networkidle" });
+      if (!(await page.locator(".dashboard #adjustments").count())) {
+        await page.fill("#adminPw", ADMIN_PW);
+        await page.click("#adminLoginForm button[type=submit]");
+      }
+      await page.waitForSelector(".dashboard #adjustments");
+    }
+    return { page, calls };
+  };
+  const sheetOf = async (page) => {
+    if (!(await page.locator("dialog[open] #quote-sheet").count())) {
+      await page.click('[data-do="admin-sheet"]');
+      await page.waitForSelector("dialog[open] #quote-sheet", { timeout: 15000 });
+    }
+    return page.locator("dialog[open]");
+  };
+  const money = async (loc) => wonToNum(await loc.innerText());
+  const blue = (row) =>
+    row.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return (
+        style.backgroundColor === "rgb(239, 246, 255)" &&
+        style.color === "rgb(29, 78, 216)" &&
+        el.innerText.includes("현장 확인 후")
+      );
+    });
+  const KEY = "electric::2인치 다운라이트";
+  const FEE = "electric::시공비";
+  try {
+    // 1) 손님 화면: 품목 입력칸·체크박스·조정 요청이 전혀 없습니다.
+    const guest = await open();
+    check(
+      "손님 화면에 품목 단가·수량 입력칸 없음",
+      (await guest.page.locator("[data-line-price], [data-line-qty], [data-line-site-check]").count()) === 0,
+    );
+    check("손님 화면 품목 조정 API 요청 0건", guest.calls.length === 0, guest.calls.join());
+
+    // 2) 관리자 A: 상세 견적서에서 품목 수량을 바꾸면 그 줄·소계·합계가 바로 다시 계산됩니다.
+    const { page: a, calls: aCalls } = await open("admin");
+    const baseTotal = await money(a.locator(".dashboard .adminTotal [data-total]"));
+    const dlg = await sheetOf(a);
+    const priceIn = dlg.locator(`[data-line-price="${KEY}"]`);
+    const qtyIn = dlg.locator(`[data-line-qty="${KEY}"]`);
+    check(
+      "품목 단가·수량이 입력칸으로 열린다",
+      (await priceIn.count()) === 1 && (await qtyIn.count()) === 1 &&
+        (await priceIn.inputValue()) === "6000" && (await qtyIn.inputValue()) === "72",
+    );
+    const before = {
+      total: await money(dlg.locator("[data-sheet-grand]")),
+      group: await money(dlg.locator('[data-grp-amt="electric"]').first()),
+      line: await money(dlg.locator(`[data-line-amount="${KEY}"]`)),
+    };
+    check("견적서 합계가 대시보드 합계와 같다", before.total === baseTotal, `${before.total}/${baseTotal}`);
+    await qtyIn.fill("20");
+    await a.waitForTimeout(250);
+    check("품목 수량 수정 → 그 줄 금액 재계산", (await money(dlg.locator(`[data-line-amount="${KEY}"]`))) === 120000);
+    check(
+      "품목 수정 → 공정 소계·집계표 재계산",
+      (await money(dlg.locator('[data-grp-amt="electric"]').first())) === before.group - before.line + 120000 &&
+        (await money(dlg.locator('[data-grp-amt="electric"]').last())) === before.group - before.line + 120000,
+    );
+    check(
+      "품목 수정 → 합계금액·한글 금액 재계산",
+      (await money(dlg.locator("[data-sheet-grand]"))) === before.total - before.line + 120000 &&
+        (await dlg.locator("[data-sheet-korean]").innerText()).includes("원"),
+    );
+    check(
+      "품목 수정 → 세밀조정 14공정 칸·6묶음·대시보드 합계 반영",
+      Number(await dlg.locator('[data-amt="electric"]').inputValue()) === before.group - before.line + 120000 &&
+        (await money(a.locator(".dashboard .adminTotal [data-total]"))) === before.total - before.line + 120000,
+    );
+    await a.keyboard.press("Tab");
+    await a.waitForTimeout(1200);
+    const stored = () => JSON.parse(kv.get("amount_overrides") || "{}");
+    check(
+      "품목 수정이 서버(KV)에 저장된다",
+      stored().lineOverrides?.[KEY]?.qty === 20 && stored().lineOverrides?.[KEY]?.price === 6000,
+      JSON.stringify(stored().lineOverrides),
+    );
+
+    // 3) 관리자 B(다른 기기): 같은 품목 수정과 금액이 그대로 보입니다.
+    const { page: b } = await open("admin");
+    const dlgB = await sheetOf(b);
+    check(
+      "다른 기기에 품목 수정 반영",
+      (await dlgB.locator(`[data-line-qty="${KEY}"]`).inputValue()) === "20" &&
+        (await money(dlgB.locator("[data-sheet-grand]"))) === before.total - before.line + 120000,
+    );
+
+    // 4) 품목 현장 확인: 그 줄만 파랗게, 금액은 소계·합계에서 빠집니다.
+    const feeAmount = await money(dlg.locator(`[data-line-amount="${FEE}"]`));
+    const totalNoFee = before.total - before.line + 120000 - feeAmount;
+    await dlg.locator(`[data-line-site-check="${FEE}"]`).check();
+    await a.waitForTimeout(350);
+    const feeRow = dlg.locator("tr.siteChecked").filter({ hasText: "시공비" }).first();
+    check("품목 현장 확인 → 그 줄만 파란 배경·파란 글자·'현장 확인 후'", await blue(feeRow));
+    check(
+      "품목 현장 확인 → 같은 공정 다른 품목은 그대로, 소계·합계에서만 제외",
+      (await money(dlg.locator('[data-grp-amt="electric"]').first())) === before.group - before.line + 120000 - feeAmount &&
+        (await money(dlg.locator("[data-sheet-grand]"))) === totalNoFee &&
+        (await dlg.locator(`[data-line-amount="${KEY}"]`).innerText()).includes("120,000"),
+    );
+    check(
+      "품목 현장 확인 안내 문구·개수",
+      (await dlg.locator("[data-site-note]").first().innerText()).includes("현장 확인 1개 품목 별도") &&
+        (await a.locator(".dashboard [data-adj-count]").innerText()).includes("현장 확인 1개"),
+    );
+    check(
+      "품목 현장 확인 → 대시보드 합계·14공정 칸도 제외 반영",
+      (await money(a.locator(".dashboard .adminTotal [data-total]"))) === totalNoFee &&
+        Number(await a.locator('.dashboard [data-amt="electric"]').first().inputValue()) ===
+          before.group - before.line + 120000 - feeAmount,
+    );
+
+    // 5) 인쇄: 입력칸·체크박스 없이 숫자 텍스트와 파란 줄만 찍힙니다.
+    await a.emulateMedia({ media: "print" });
+    check(
+      "인쇄 → 입력칸 대신 숫자 텍스트",
+      !(await dlg.locator(`[data-line-price="${KEY}"]`).isVisible()) &&
+        (await dlg.locator(`[data-line-price-text="${KEY}"]`).isVisible()),
+    );
+    check("인쇄 → 현장 확인 체크박스 숨김", !(await dlg.locator(`[data-line-site-check="${FEE}"]`).isVisible()));
+    check("인쇄 → 현장 확인 파란 줄·'현장 확인 후' 유지", await blue(feeRow));
+    await a.emulateMedia({ media: "screen" });
+
+    // 6) 카톡 공유 텍스트·PNG 저장에도 품목 현장 확인이 그대로 들어갑니다.
+    await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    a.once("dialog", (dialog) => dialog.accept());
+    await a.click('[data-do="copy-quote"]');
+    const summary = await a.evaluate(() => navigator.clipboard.readText());
+    check(
+      "카톡 복사 → 품목 현장 확인 표기·제외된 합계",
+      summary.includes("› 시공비: 현장 확인 후") &&
+        summary.includes("현장 확인 1개 품목 별도") &&
+        summary.includes(`₩${totalNoFee.toLocaleString("ko-KR")}`),
+      summary.slice(0, 200),
+    );
+    const png = a.waitForEvent("download");
+    await a.click('[data-do="save-png"]');
+    check("품목 현장 확인 PNG 저장", (await png).suggestedFilename().endsWith(".png"));
+
+    // 7) 다른 기기(B)에도 품목 현장 확인이 동기화됩니다(?admin=1 은 로그인 뒤 주소에서지므로 다시 열어 들어갑니다).
+    await b.waitForTimeout(200);
+    await b.goto(base + "?admin=1", { waitUntil: "networkidle" });
+    await b.waitForSelector(".dashboard #adjustments");
+    const dlgB2 = await sheetOf(b);
+    check(
+      "품목 현장 확인 → 다른 기기 동기화",
+      (await dlgB2.locator(`[data-line-site-check="${FEE}"]`).isChecked()) &&
+        (await money(dlgB2.locator("[data-sheet-grand]"))) === totalNoFee,
+    );
+
+    // 8) 조정 전체 초기화: 품목 수정·현장 확인이 서버·기기·화면에서 한 번에 원복됩니다.
+    await b.keyboard.press("Escape");
+    await a.keyboard.press("Escape");
+    await a.waitForTimeout(300);
+    const resetResponse = a.waitForResponse(
+      (res) => res.url() === WORKER + "/api/overrides" && res.request().method() === "DELETE",
+    );
+    await a.locator('.dashboard [data-do="amt-reset"]').first().click();
+    check("초기화 DELETE 응답 200", (await resetResponse).status() === 200);
+    await a.waitForTimeout(900);
+    check(
+      "초기화 → 서버의 품목 수정·현장 확인 0건",
+      Object.keys(stored().lineOverrides || {}).length === 0 && (stored().lineSiteChecks || []).length === 0,
+      JSON.stringify(stored().lineOverrides),
+    );
+    check(
+      "초기화 → 이 기기 캐시·화면·합계 원복",
+      (await a.evaluate(() => localStorage.getItem("uncle-quote-line-overrides"))) === "{}" &&
+        (await a.evaluate(() => localStorage.getItem("uncle-quote-line-site-checks"))) === "[]" &&
+        (await money(a.locator(".dashboard .adminTotal [data-total]"))) === baseTotal &&
+        (await a.locator(".dashboard [data-adj-count]").innerText()) === "조정 없음",
+    );
+    const dlgA2 = await sheetOf(a);
+    check(
+      "초기화 후 견적서도 원래 단가로 돌아온다",
+      (await dlgA2.locator(`[data-line-qty="${KEY}"]`).inputValue()) === "72" &&
+        !(await dlgA2.locator(`[data-line-site-check="${FEE}"]`).isChecked()) &&
+        (await aCalls.filter((m) => m === "PUT" || m === "DELETE").at(-1)) === "DELETE",
+    );
+    check("초기화 후 조정 저장 PUT 재전송 없음", aCalls.at(-1) === "DELETE", aCalls.join());
+  } finally {
+    for (const ctx of devices) await ctx.close();
+  }
+}
 if (!live) await syncSuite();
+if (!live) await lineSuite();
 
 async function suite(label, viewport) {
   const mobile = viewport.width < 500;
