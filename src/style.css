@@ -1961,6 +1961,10 @@ dialog.workDialog { width: min(940px,94vw); max-width: 94vw; max-height: 88dvh; 
   .qs-table .lineToggle .toggleText { display: none }
   .qs-table .sitePending.linePending { font-size: 10px; text-align: center }
 }
+/* 아주 좁은 화면에서는 표 머리의 영문 보조 표기를 숨겨 한글 제목이 겹치지 않게 합니다 */
+@media (max-width: 480px) {
+  .qs-table thead th em { display: none }
+}
 @media print {
   .qs-table input.qsNum { display: none !important }
   .qs-table .qsPrint { display: inline }
