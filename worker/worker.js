@@ -6,14 +6,19 @@
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS, GET",
+  "Access-Control-Allow-Methods": "POST, OPTIONS, GET, PATCH, DELETE",
   "Access-Control-Allow-Headers": "Content-Type, X-Admin-Password",
   "Access-Control-Max-Age": "86400",
 };
 
 const KEY_CONFIG = "site_config";
 const KEY_PASS = "admin_password_hash";
-const DEFAULT_PASSWORD = "1254";
+const KEY_INQUIRIES = "inquiries";
+const DEFAULT_PASSWORD = "0000";
+// KV 에 저장된 해시가 없을 때(초기 상태·키 삭제) 쓰는 fallback = sha256("0000")
+const DEFAULT_PASSWORD_HASH =
+  "9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0";
+const INQUIRY_MAX = 300;
 
 // 프론트엔드(src/model.js)의 DEFAULT_CONFIG와 같은 값이어야 합니다.
 const DEFAULT_CONFIG = {
@@ -63,7 +68,13 @@ const ROOMS = {
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+      "CDN-Cache-Control": "no-store",
+      "Vary": "Origin",
+    },
   });
 
 const num = (value, min, max, fallback) => {
@@ -134,7 +145,7 @@ async function isAdmin(env, given) {
   const pass = String(given ?? "");
   if (!pass) return false;
   const stored = await env.UNCLE_CONFIG.get(KEY_PASS);
-  if (!stored) return pass === DEFAULT_PASSWORD;
+  if (!stored) return (await sha256(pass)) === DEFAULT_PASSWORD_HASH;
   return (await sha256(pass)) === stored;
 }
 
@@ -180,6 +191,258 @@ async function handleChangePassword(request, env) {
   }
   await env.UNCLE_CONFIG.put(KEY_PASS, await sha256(next));
   return json({ ok: true, changed: true });
+}
+
+/* ══════════════════ 간편 견적 의뢰 (KV `inquiries`) ══════════════════
+ * 손님이 결과 화면에서 남긴 의뢰를 KV 한 키(배열)로 보관합니다.
+ *  - POST   /api/inquiries      (공개) 새 의뢰 접수
+ *  - GET    /api/inquiries      (관리자) 의뢰 목록 (첫 요청에 샘플 4건을 채웁니다)
+ *  - PATCH  /api/inquiries/:id  (관리자) 상태 변경 (신규/상담중/완료)
+ *  - DELETE /api/inquiries/:id  (관리자) 삭제
+ * 손님 개인정보(이름·연락처)는 관리자 비밀번호 없이 읽을 수 없습니다.
+ */
+const INQ_STATUS = ["신규", "상담중", "완료"];
+const pad = (n, w = 2) => String(n).padStart(w, "0");
+const makeId = () => {
+  const d = new Date(Date.now() + 9 * 3600 * 1000);
+  const tail = [...crypto.getRandomValues(new Uint8Array(2))]
+    .map((b) => b.toString(36).toUpperCase().padStart(2, "0"))
+    .join("")
+    .slice(0, 4);
+  return `INQ-${String(d.getUTCFullYear()).slice(2)}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}-${tail}`;
+};
+
+const phoneDigits = (v) => String(v || "").replace(/[^0-9]/g, "");
+
+function sanitizeState(raw) {
+  const s = typeof raw === "object" && raw ? raw : {};
+  const arr = (v, allowed, max) =>
+    (Array.isArray(v) ? v : []).filter((k) => allowed.includes(k)).slice(0, max);
+  const counts = {};
+  if (s.counts && typeof s.counts === "object") {
+    Object.entries(s.counts).forEach(([k, v]) => {
+      const n = num(v, 0, 20, 0);
+      if (n > 0) counts[String(k).slice(0, 20)] = n;
+    });
+  }
+  const materials = {};
+  if (s.materials && typeof s.materials === "object") {
+    Object.entries(s.materials).forEach(([k, v]) => {
+      materials[String(k).slice(0, 20)] = num(v, 0, 30, 0);
+    });
+  }
+  return {
+    building: ["아파트", "빌라·주택", "상가·사무실"].includes(s.building) ? s.building : "아파트",
+    area: num(s.area, 8, 80, 30),
+    rooms: num(s.rooms, 1, 5, 3),
+    baths: num(s.baths, 1, 3, 2),
+    scope: s.scope === "partial" ? "partial" : "full",
+    region: s.region === "other" ? "other" : "busan",
+    grade: ["실속형", "표준형", "고급형"].includes(s.grade) ? s.grade : "표준형",
+    style: num(s.style, 0, 5, 0),
+    extras: arr(
+      s.extras,
+      ["insulation", "sash", "aircon", "fan", "door", "island", "wardrobe", "fridge", "entry"],
+      12,
+    ),
+    counts,
+    processes: arr(
+      s.processes,
+      ["wallpaper", "flooring", "kitchen", "bath", "tile", "film", "electric", "door"],
+      10,
+    ),
+    materials,
+    schedule: ["fast", "m1-2", "m2-3", "later"].includes(s.schedule) ? s.schedule : "",
+    scheduleNote: text(s.scheduleNote, 30, ""),
+    preset: text(s.preset, 20, ""),
+  };
+}
+
+async function readInquiries(env) {
+  const raw = await env.UNCLE_CONFIG.get(KEY_INQUIRIES);
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter((x) => x && x.id) : [];
+  } catch {
+    return [];
+  }
+}
+const writeInquiries = (env, list) =>
+  env.UNCLE_CONFIG.put(KEY_INQUIRIES, JSON.stringify(list.slice(0, INQUIRY_MAX)));
+
+/** 사이트 기본 예제 4가지(추천 프리셋)를 그대로 샘플 의뢰로 넣어 둡니다. */
+function sampleInquiries() {
+  const now = Date.now();
+  const base = { region: "busan", building: "아파트", materials: {}, processes: [] };
+  const rows = [
+    {
+      name: "샘플 · 신혼부부 가성비",
+      memo: "24평 실속형 · 붙박이장 1조 + 냉장고장. 3월 입주 예정입니다.",
+      schedule: "m1-2",
+      state: {
+        ...base,
+        area: 24,
+        rooms: 2,
+        baths: 1,
+        grade: "실속형",
+        style: 1,
+        scope: "full",
+        extras: ["wardrobe", "fridge"],
+        counts: { wardrobe: 1 },
+        preset: "honeymoon",
+      },
+    },
+    {
+      name: "샘플 · 아이 있는 집 수납형",
+      memo: "34평 표준형 · 붙박이장 3조, 현관장·냉장고장까지. 방 4개·욕실 2개.",
+      schedule: "m2-3",
+      state: {
+        ...base,
+        area: 34,
+        rooms: 4,
+        baths: 2,
+        grade: "표준형",
+        style: 0,
+        scope: "full",
+        extras: ["wardrobe", "entry", "fridge"],
+        counts: { wardrobe: 3 },
+        preset: "family",
+      },
+    },
+    {
+      name: "샘플 · 호텔식 프리미엄",
+      memo: "39평 고급형 · 시스템에어컨 3대 + 아일랜드 + 샷시 + 중문. 단내림 포함.",
+      schedule: "later",
+      state: {
+        ...base,
+        area: 39,
+        rooms: 3,
+        baths: 2,
+        grade: "고급형",
+        style: 2,
+        scope: "full",
+        extras: ["island", "aircon", "sash", "door"],
+        counts: { aircon: 3 },
+        preset: "hotel",
+      },
+    },
+    {
+      name: "샘플 · 도배·바닥만 빠르게",
+      memo: "24평 부분 시공 · 도배·바닥·필름만. 이사 전에 마무리하고 싶어요.",
+      schedule: "fast",
+      state: {
+        ...base,
+        area: 24,
+        rooms: 2,
+        baths: 1,
+        grade: "실속형",
+        style: 4,
+        scope: "partial",
+        extras: [],
+        counts: {},
+        processes: ["wallpaper", "flooring", "film"],
+        preset: "refresh",
+      },
+    },
+  ];
+  return rows.map((r, i) => ({
+    id: `SAMPLE-${i + 1}`,
+    createdAt: new Date(now - (i + 1) * 36 * 3600 * 1000).toISOString(),
+    name: r.name,
+    phone: "010-0000-0000",
+    memo: r.memo,
+    status: "신규",
+    sample: true,
+    total: 0,
+    duration: "",
+    state: sanitizeState(r.state),
+    schedule: r.schedule,
+  }));
+}
+
+async function handleInquiries(request, env, id) {
+  const admin = await isAdmin(env, passwordFrom(request));
+
+  if (request.method === "GET" && !id) {
+    if (!admin) return json({ ok: false, error: "비밀번호가 올바르지 않습니다." }, 401);
+    let list = await readInquiries(env);
+    // 첫 관리자 열람 때 기본 예제 4가지를 샘플 의뢰로 채워 둡니다(한 번만).
+    if (!list.some((x) => x.sample) && !(await env.UNCLE_CONFIG.get("inquiries_seeded"))) {
+      list = [...list, ...sampleInquiries()];
+      await writeInquiries(env, list);
+      await env.UNCLE_CONFIG.put("inquiries_seeded", new Date().toISOString());
+    }
+    const sorted = [...list].sort((a, b) =>
+      String(b.createdAt).localeCompare(String(a.createdAt)),
+    );
+    return json({ ok: true, count: sorted.length, inquiries: sorted });
+  }
+
+  if (request.method === "POST" && !id) {
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: "JSON 본문이 필요합니다." }, 400);
+    }
+    const name = text(body.name, 20, "");
+    const digits = phoneDigits(body.phone);
+    const memo = text(body.memo, 120, "");
+    if (name.length < 2) return json({ ok: false, error: "성함을 2자 이상 적어 주세요." }, 400);
+    if (digits.length < 9 || digits.length > 11)
+      return json({ ok: false, error: "연락처를 정확히 적어 주세요." }, 400);
+    if (body.agree !== true)
+      return json({ ok: false, error: "개인정보 수집·이용 동의가 필요합니다." }, 400);
+
+    const list = await readInquiries(env);
+    const inquiry = {
+      id: makeId(),
+      createdAt: new Date().toISOString(),
+      name,
+      phone: String(body.phone || "").trim().slice(0, 20),
+      memo,
+      status: "신규",
+      sample: false,
+      total: num(body.total, 0, 10000000000, 0),
+      duration: text(body.duration, 20, ""),
+      state: sanitizeState(body.state),
+      schedule: ["fast", "m1-2", "m2-3", "later"].includes(body.schedule) ? body.schedule : "",
+    };
+    await writeInquiries(env, [inquiry, ...list]);
+    return json({ ok: true, inquiry: { id: inquiry.id, createdAt: inquiry.createdAt } });
+  }
+
+  if (!admin) return json({ ok: false, error: "비밀번호가 올바르지 않습니다." }, 401);
+
+  if (request.method === "PATCH" && id) {
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: "JSON 본문이 필요합니다." }, 400);
+    }
+    const status = String(body.status || "");
+    if (!INQ_STATUS.includes(status))
+      return json({ ok: false, error: "상태는 신규·상담중·완료 중 하나입니다." }, 400);
+    const list = await readInquiries(env);
+    const i = list.findIndex((x) => x.id === id);
+    if (i < 0) return json({ ok: false, error: "의뢰를 찾을 수 없습니다." }, 404);
+    list[i] = { ...list[i], status, updatedAt: new Date().toISOString() };
+    await writeInquiries(env, list);
+    return json({ ok: true, inquiry: list[i] });
+  }
+
+  if (request.method === "DELETE" && id) {
+    const list = await readInquiries(env);
+    const next = list.filter((x) => x.id !== id);
+    if (next.length === list.length)
+      return json({ ok: false, error: "의뢰를 찾을 수 없습니다." }, 404);
+    await writeInquiries(env, next);
+    return json({ ok: true, deleted: id });
+  }
+
+  return json({ ok: false, error: "Method not allowed" }, 405);
 }
 
 async function handleAI(request, env) {
@@ -230,8 +493,21 @@ export default {
     }
     if (path === "/config") return handleConfig(request, env);
     if (path === "/change-password") return handleChangePassword(request, env);
+    if (path === "/api/inquiries") return handleInquiries(request, env, "");
+    if (path.startsWith("/api/inquiries/"))
+      return handleInquiries(
+        request,
+        env,
+        decodeURIComponent(path.slice("/api/inquiries/".length)),
+      );
     if (request.method === "GET") {
-      return json({ ok: true, service: "uncle-design-ai", model: "flux-2-klein-9b", config: "/config" });
+      return json({
+        ok: true,
+        service: "uncle-design-ai",
+        model: "flux-2-klein-9b",
+        config: "/config",
+        inquiries: "/api/inquiries",
+      });
     }
     if (request.method !== "POST") {
       return json({ ok: false, error: "Method not allowed" }, 405);
