@@ -96,15 +96,21 @@ async function syncSuite() {
     const page = await ctx.newPage();
     await page.goto(base, { waitUntil: "networkidle" });
     check("고객 화면 조정 API 요청 없음", calls.length === 0 && !(await page.locator("[data-site-check]").count()));
+    // 비로그인 손님: 상세 견적서를 열 수 있는 입구도, 창 안 조정 UI 도, 조정 요청도 없어야 합니다.
+    check(
+      "고객 화면에 견적서·조정 UI 없음",
+      (await page.locator('[data-do="admin-sheet"], #quote-sheet, [data-amt], .sheetAdj, [data-sheet-adj]').count()) === 0,
+    );
     await page.goto(base + "?admin=1");
     await page.fill("#adminPw", ADMIN_PW);
     await page.click("#adminLoginForm button[type=submit]");
     await page.waitForSelector(".dashboard #adjustments");
     return { page, calls };
   };
-  const field = (p) => p.locator("[data-amt]").first();
+  // 창(dialog) 안에도 같은 [data-amt]·[data-total] 이 그려지므로 페이지(대시보드)로 범위를 좁힙니다.
+  const field = (p) => p.locator(".dashboard [data-amt]").first();
   const amount = async (p) => Number(await field(p).inputValue());
-  const total = async (p) => wonToNum(await p.locator(".adminTotal [data-total]").innerText());
+  const total = async (p) => wonToNum(await p.locator(".dashboard .adminTotal [data-total]").innerText());
   const toggle = (p) => p.locator("#adjustments [data-site-check]").first();
   const reload = async (p) => {
     await p.goto(base + "?admin=1", { waitUntil: "networkidle" });
@@ -183,13 +189,25 @@ async function syncSuite() {
       const local = await cache(page);
       check(name + " 초기화 후 캐시·화면 원복", !Object.keys(local.overrides).length &&
         !local.siteChecks.length && !(await toggle(page).isChecked()) && await total(page) === before &&
-        await page.locator("[data-adj-count]").innerText() === "조정 없음");
+        await page.locator(".dashboard [data-adj-count]").innerText() === "조정 없음");
     }
     await toggle(a).check();
-    check("현장 확인만 표시", await a.locator("[data-adj-count]").innerText() === "현장 확인 1개 공정");
+    check("현장 확인만 표시", await a.locator(".dashboard [data-adj-count]").innerText() === "현장 확인 1개 공정");
     await field(a).fill(String(value));
-    check("조정과 현장 확인 함께 표시", await a.locator("[data-adj-count]").innerText() ===
+    check("조정과 현장 확인 함께 표시", await a.locator(".dashboard [data-adj-count]").innerText() ===
       "1개 공정 조정 · 현장 확인 1개");
+    // 상세 견적서 창 안에서 바꾼 값도 같은 서버 상태를 공유합니다.
+    await a.click('[data-do="admin-sheet"]');
+    await a.waitForSelector("dialog[open] [data-sheet-adj]", { timeout: 15000 });
+    const dlgA = a.locator("dialog[open]");
+    await dlgA.locator("[data-amt]").first().fill(String(value + 2000000));
+    await a.waitForTimeout(1100);
+    await a.keyboard.press("Escape");
+    await a.waitForTimeout(300);
+    await reload(b);
+    check("창에서 바꾼 금액이 B 서버 상태에 반영",
+      await amount(b) === value + 2000000 && await total(b) === await total(a),
+      `${await amount(b)} / ${await total(b)} vs ${await total(a)}`);
     await a.click('[data-do="amt-reset"]');
     await a.waitForTimeout(800);
 
@@ -1104,13 +1122,36 @@ async function suite(label, viewport) {
     check(`[${label}] 단가 기본값 그대로(200)`, (await page.inputValue('[data-k="grade-표준형"]')) === "200");
     // 공정 금액 직접 조정 → 새로고침 후에도 유지 → 초기화 (localStorage 캐시 유지, KV 단가는 건드리지 않음)
     const panel = page.locator(".dashboard");
+    const order = await page.evaluate(() =>
+      [...document.querySelectorAll("main.dashboard > section")].map((s) => s.id || s.className));
+    check(
+      `[${label}] 관리자 화면 순서: 의뢰 내역 → 견적서 → 세밀조정 → 관리자 설정`,
+      order.length === 4 && order[0] === "inboxSection" && order[1] === "documents" &&
+        !/settings/.test(order[2]) && order[3] === "settings", JSON.stringify(order),
+    );
+    await panel.locator("#adjustments").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(200);
     const fields = panel.locator("[data-amt]");
     const boxes = await fields.evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()));
-    const sns = await page.locator("#snsBar").boundingBox();
-    check(`[${label}] 세밀조정 맨 위 14개 입력 펼침`, boxes.length === 14 && boxes.every(b => b.height >= 40 && b.width > 0) &&
-      boxes.every(b => b.top >= 0 && b.bottom <= sns.y) && await page.evaluate(() => scrollY === 0), JSON.stringify([boxes[0],boxes.at(-1)]));
-    check(`[${label}] 분류 6개·관리자 설정`, (await panel.locator(".admBucket").count()) === 6 &&
+    check(`[${label}] 세밀조정 14개 금액 입력칸`, boxes.length === 14 && boxes.every(b => b.height >= 40 && b.width > 0),
+      JSON.stringify([boxes[0], boxes.at(-1)]));
+    // 금액 입력칸 오른쪽 '원'이 칸 밖으로 잘리지 않는지(넓은 화면에서 3·4·5번째 열이 문제였음)
+    const units = await page.evaluate(() => [...document.querySelectorAll(".dashboard .admAmtIn")].map((box) => {
+      const em = box.querySelector("em");
+      const b = box.getBoundingClientRect();
+      const e = em.getBoundingClientRect();
+      return { inside: e.right <= b.right - 1, width: Math.round(e.width), text: em.textContent };
+    }));
+    check(`[${label}] 금액 입력칸 '원' 잘리지 않음`, units.length === 14 &&
+      units.every(u => u.text === "원" && u.inside && u.width >= 14),
+      JSON.stringify(units.slice(0, 5)));
+    const settingsDetails = panel.locator("#settings .dashOptions");
+    check(`[${label}] 분류 6개`, (await panel.locator(".admBucket").count()) === 6);
+    check(`[${label}] 관리자 설정 기본 접힘`, !(await settingsDetails.evaluate(el => el.open)));
+    await settingsDetails.locator("summary").click();
+    check(`[${label}] 관리자 설정 펼치면 비밀번호·로그아웃 버튼`,
       await panel.locator('[data-do="admin-pw"]').isVisible() && await panel.locator('[data-do="admin-logout"]').isVisible());
+    await settingsDetails.locator("summary").click();
     await noHScroll("관리자");
     const korean = await panel.locator("[data-korean]").innerText();
     const amtIn = panel.locator("[data-amt]").first();
@@ -1176,18 +1217,72 @@ async function suite(label, viewport) {
       `${resetTotal} vs ${beforeTotal}`,
     );
 
+    /* ── 14-2. 관리자: 상세 견적서 창 안에서 바로 세밀조정 ── */
+    await page.click('[data-do="admin-sheet"]');
+    await page.waitForSelector("dialog[open] #quote-sheet", { timeout: 15000 });
+    await page.waitForTimeout(500);
+    const dlg = page.locator("dialog[open]");
+    const dlgAdj = dlg.locator("[data-sheet-adj]");
+    check(`[${label}] 견적서 창 안 세밀조정 보임·처음부터 펼침`,
+      (await dlgAdj.count()) === 1 && await dlg.locator(".sheetAdj").evaluate(el => el.open));
+    check(`[${label}] 창 안 14개 공정 금액 입력·현장 확인`,
+      (await dlgAdj.locator("[data-amt]").count()) === 14 && (await dlgAdj.locator("[data-site-check]").count()) === 14 &&
+      await dlgAdj.locator('[data-do="amt-reset"]').isVisible());
+    const sheetTotal = async () => wonToNum(await dlg.locator(".qs-sum b").innerText());
+    const s0 = await sheetTotal();
+    const dlgField = dlgAdj.locator("[data-amt]").first();
+    const dlgBase = Number(await dlgField.inputValue());
+    await dlgField.fill(String(dlgBase + 1000000));
+    await page.waitForTimeout(600);
+    const s1 = await sheetTotal();
+    check(`[${label}] 창에서 금액 수정 → 창 안 합계·견적서 즉시 반영`,
+      s1 === s0 + 1000000 && (await dlg.locator("#quote-sheet").innerText()).includes(s1.toLocaleString("ko-KR")),
+      `${s0} → ${s1}`);
+    await dlgAdj.locator("[data-site-check]").first().check();
+    await page.waitForTimeout(700);
+    const s2 = await sheetTotal();
+    check(`[${label}] 창에서 현장 확인 → 합계 제외·파란 표시`,
+      s2 === s1 - (dlgBase + 1000000) && (await dlgAdj.locator(".admAmtGrid .siteChecked").count()) === 1 &&
+      (await dlgAdj.innerText()).includes("현장 확인 후") &&
+      (await dlg.locator("#quote-sheet tr.siteChecked").count()) > 0 &&
+      (await dlg.locator("#quote-sheet").innerText()).includes("현장 확인 1개 공정 별도"),
+      `${s1} → ${s2}`);
+    await page.emulateMedia({ media: "print" });
+    await page.waitForTimeout(300);
+    check(`[${label}] 인쇄 시 세밀조정 숨김·현장 확인 파란 줄 유지`,
+      !(await dlg.locator(".sheetAdj").isVisible()) && (await dlg.locator("#quote-sheet tr.siteChecked").count()) > 0);
+    await page.emulateMedia({ media: "screen" });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(500);
+    check(`[${label}] 창을 닫으면 페이지가 같은 값`,
+      (await totalNum()) === s2 && (await panel.locator("[data-adj-count]").innerText()).includes("1개 공정") &&
+      (await panel.locator(".admAmtGrid .siteChecked").count()) === 1);
+    // 다시 열면 유지 → 창 안 초기화로 창과 페이지가 함께 원복
+    await page.click('[data-do="admin-sheet"]');
+    await page.waitForSelector("dialog[open] [data-sheet-adj]", { timeout: 15000 });
+    await page.waitForTimeout(500);
+    const dlg2 = page.locator("dialog[open]");
+    check(`[${label}] 창을 다시 열어도 조정값 유지`, (await sheetTotal()) === s2, String(s2));
+    await dlg2.locator('[data-do="amt-reset"]').click();
+    await page.waitForTimeout(700);
+    check(`[${label}] 창에서 조정 초기화 → 창·페이지 함께 원복`,
+      wonToNum(await dlg2.locator(".qs-sum b").innerText()) === beforeTotal && (await totalNum()) === beforeTotal);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+
     /* ── 15-1. 관리자: 들어온 의뢰 내역 · 샘플 4건 · 의뢰건 상세 견적서 ── */
-    check(`[${label}] 옵션 기본 접힘`, !(await panel.locator(".dashOptions").evaluate(el => el.open)));
-    await panel.locator(".dashOptions summary").click();
+    check(`[${label}] 옵션 기본 접힘`, !(await panel.locator("#procOptions").evaluate(el => el.open)));
+    await panel.locator("#procOptions summary").click();
     await page.fill("#areaNum", "51");
     check(`[${label}] 조건 변경 금액 반영·자재 선택`, (await totalNum()) !== resetTotal && await panel.locator("#matPick").isVisible());
     await noHScroll("옵션 펼침");
     check(`[${label}] 관리자 입력 높이·숫자 키패드`, await panel.locator("input").evaluateAll(els =>
-      els.every(el => el.getBoundingClientRect().height >= 40 && (el.type !== "number" || el.inputMode === "numeric"))));
+      els.filter(el => el.getBoundingClientRect().height > 0)
+        .every(el => el.getBoundingClientRect().height >= 40 && (el.type !== "number" || el.inputMode === "numeric"))));
     await panel.locator('[data-do="area-34"]').click();
     check(`[${label}] 옵션 변경 후 패널·총액 연동`, await page.locator("#areaNum").isVisible() &&
       await page.inputValue("#areaNum") === "34" && await totalNum() !== resetTotal);
-    await panel.locator(".dashOptions summary").click();
+    await panel.locator("#procOptions summary").click();
     await page.waitForSelector(".inqCard");
     const cards = await page.locator(".inqCard").count();
     if (!live) check(`[${label}] 테스트 접수 정리 후 실제 의뢰 0건`, cards === 4);
@@ -1218,6 +1313,11 @@ async function suite(label, viewport) {
       sheetTxt.slice(0, 90),
     );
     check(`[${label}] 의뢰건 견적서에 접수번호`, /SAMPLE-|INQ-/.test(sheetTxt));
+    check(
+      `[${label}] 의뢰건 미리보기에는 창 안 세밀조정 없이 '돌아가기'만`,
+      (await page.locator("dialog[open] [data-sheet-adj]").count()) === 0 &&
+        (await page.locator('dialog[open] [data-do="sheet-back"]').count()) === 1,
+    );
     await page.locator('[data-do="sheet-back"]').first().click();
     await page.waitForTimeout(1000);
     check(
@@ -1228,6 +1328,7 @@ async function suite(label, viewport) {
     await checkStart("대시보드 로고");
     await page.click('header [data-do="mode-detail"]');
     check(`[${label}] 관리자 세밀조정 탭`, await page.locator('.modeBtn.on[data-do="mode-detail"]').isVisible());
+    await panel.locator("#settings .dashOptions summary").click();
     await page.click('[data-do="admin-pw"]');
     check(`[${label}] 변경 창 열기`, await page.locator("#pwNew").isVisible());
     await page.keyboard.press("Escape");

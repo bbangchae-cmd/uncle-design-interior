@@ -1298,12 +1298,12 @@ main.surveyMain{display:block;max-width:1140px;margin:1.3vw auto;padding:0 .4vw}
 .admAmtName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .admAmtRow .admAmtIn{align-self:stretch}
 .admAmtIn{display:flex;align-items:center;gap:.3em;background:#fff;border:1px solid #ded9f6;border-radius:9px;padding:.08em .5em;min-height:0}
-.admAmtIn input{flex:1 1 auto;min-width:0;width:auto;display:block;margin:0;border:0;border-radius:0;background:transparent;font:inherit;font-weight:800;text-align:right;color:#111827;padding:.16em 0;-moz-appearance:textfield}
+.admAmtIn input{flex:1 1 0;min-width:0;width:0;display:block;margin:0;border:0;border-radius:0;background:transparent;font:inherit;font-weight:800;text-align:right;color:#111827;padding:.16em 0;-moz-appearance:textfield}
 .admAmtIn input::-webkit-outer-spin-button,.admAmtIn input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .admAmtIn input:focus{outline:none}
 .admAmtIn:focus-within { outline: 2px solid #4f46e5 }
 .admAmtIn input.edited{color:#b4430f}
-.admAmtIn em{display:inline;width:auto;height:auto;background:none;border-radius:0;margin:0;padding:0;font-style:normal;font-size:.9em;line-height:1;color:#7a7891;font-weight:700}
+.admAmtIn em{display:inline;flex:none;min-width:1.6em;text-align:right;white-space:nowrap;letter-spacing:0;width:auto;height:auto;background:none;border-radius:0;margin:0;padding:0;font-style:normal;font-size:.9em;line-height:1;color:#7a7891;font-weight:700}
 .admAmtBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:.3em}
 .admAmtBtns button{flex:1 1 140px;justify-content:center}
 .svBucketTotal{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #e2e8f0;margin-top:13px;padding-top:11px;font-size:.88em;font-weight:800;color:#374151}
@@ -1818,11 +1818,28 @@ main.dashboard {
 .dashboard .admBuckets { grid-template-columns: repeat(6, minmax(0, 1fr)) }
 .dashboard .admAmtGrid { grid-template-columns: repeat(5, minmax(0, 1fr)) }
 .dashboard input, .dashboard .admAmtIn input, .dashboard .adm input { min-height: 40px; min-width: 0 }
-.dashboard .admAmtIn input { font-size: 16px; width: 100% }
+.dashboard .admAmtIn input { font-size: 16px }
 .dashboard .admAmtRow { min-width: 0 }
 .dashboard .admAmtBtns button, .dashboard .admBtns button { min-height: 44px }
-.dashOptions { margin-top: 14px; border-top: 1px solid #ded9f6 }
-.dashOptions summary { cursor: pointer; font-weight: 800; padding: 16px 0 4px; color: #3730a3 }
+.dashOptions { margin-top: 16px }
+.dashOptions > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; min-height: 52px; padding: 12px 16px; border: 1px solid #c7d2fe; border-radius: 12px; background: #f5f7ff; color: #3730a3; font-weight: 850; font-size: clamp(.95em,2.7vw,1.02em) }
+.dashOptions > summary::-webkit-details-marker { display: none }
+.dashOptions > summary::after { content: "+"; flex: none; display: grid; place-items: center; width: 1.8em; height: 1.8em; border-radius: 999px; background: #4338ca; color: #fff; font-size: 1.05em; font-weight: 900; line-height: 1 }
+.dashOptions[open] > summary::after { content: "\2212" }
+.dashOptions[open] > summary { border-radius: 12px 12px 0 0; background: #eef2ff }
+.dashOptions > summary:hover { background: #eef2ff }
+.dashOptions > summary:focus-visible { outline: 3px solid #c7d2fe; outline-offset: 2px }
+/* 관리자 설정: 닫힌 채로 길게 놓인 버튼, 누르면 아래로 펼침 */
+#settings { padding: 0 }
+#settings .dashOptions { margin: 0; border-top: none }
+#settings .dashOptions > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 54px; padding: 14px 18px; border: 1px solid #4338ca; border-radius: 12px; background: #4338ca; color: #fff; font-size: clamp(.95em,2.7vw,1.04em); font-weight: 850; letter-spacing: -.01em; list-style: none; box-shadow: 0 3px 10px rgba(67,56,202,.24) }
+#settings .dashOptions > summary::-webkit-details-marker { display: none }
+#settings .dashOptions > summary::after { content: "\203A"; flex: none; display: grid; place-items: center; width: 1.55em; height: 1.55em; border-radius: 999px; background: rgba(255,255,255,.25); font-size: .95em; line-height: 1; color: #fff; transform: rotate(90deg); transition: transform .18s ease }
+#settings .dashOptions[open] > summary { border-radius: 12px 12px 0 0; background: #3730a3; box-shadow: none }
+#settings .dashOptions[open] > summary::after { transform: rotate(-90deg) }
+#settings .dashOptions > summary:hover { background: #3730a3 }
+#settings .dashOptions > summary:focus-visible { outline: 3px solid #c7d2fe; outline-offset: 2px }
+#settings .dashOptions > .adminPanel { padding: 16px 18px 20px; border: 1px solid #4338ca; border-top: none; border-radius: 0 0 12px 12px; background: #fff }
 .dashboard #calc { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding: 0; border: none; box-shadow: none }
 .dashboard #calc > :not(.step), #adminCfg > :not(fieldset) { grid-column: 1 / -1 }
 .dashboard .adminPanel { max-width: none }
@@ -1906,3 +1923,35 @@ dialog.workDialog { width: min(940px,94vw); max-width: 94vw; max-height: 88dvh; 
 @media(max-width:920px) {
   .dashboard .siteToggle input[type=checkbox] { bottom:1px }
 }
+.pickHint{display:flex;gap:8px;align-items:flex-start;background:#f8fafc;border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px;margin:0 0 14px;color:#374151;line-height:1.5}
+.pickHint svg{flex:none;margin-top:2px;color:#6b7280}
+.pickHint .hl{font-weight:850;color:#1e1b4b}
+
+/* 상세 견적서 창 안 세밀조정 (페이지 대시보드와 같은 함수로 그립니다) */
+.sheetAdj { margin: 0 0 14px }
+.sheetAdj > summary { border-radius: 12px }
+.sheetAdj[open] > summary { border-radius: 12px 12px 0 0 }
+.sheetAdjBody { border: 1px solid #c7d2fe; border-top: none; border-radius: 0 0 12px 12px; background: #fbfcff; padding: 14px 16px 16px }
+.sheetAdj .adminHeading h1 { font-size: 1.2em }
+/* 창 제목과 겹치지 않게 안쪽 '세밀조정' 제목은 숨기고 'VAT 별도'만 남깁니다 */
+.sheetAdj .adminHeading h1 { display: none }
+.sheetAdj .adminHeading { justify-content: flex-end }
+.sheetAdj .adminMeta { margin: 6px 0 10px }
+.sheetAdj .admAmtGrid { grid-template-columns: repeat(auto-fit, minmax(166px, 1fr)) }
+/* 창(dialog)의 기본 입력·label 규칙이 조정 칸을 덮지 않게 */
+.sheetAdj label, .sheetAdj .admAmtIn, .sheetAdj .siteToggle { margin: 0 }
+.sheetAdj .admAmtIn input { display: block; flex: 1 1 0; width: 0; min-width: 0; min-height: 32px; margin: 0; padding: .16em 0; border: 0; border-radius: 0; background: transparent; font: inherit; font-weight: 800; text-align: right; color: #111827 }
+.sheetAdj .admAmtIn em { flex: none }
+.sheetAdj .admAmtBtns button { margin: 0 }
+@media(max-width:740px){
+  .sheetAdjBody { padding: 12px 12px 14px }
+  .sheetAdj .admBuckets { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-bottom: 8px }
+  .sheetAdj .admBucket { padding: 6px 4px; font-size: clamp(11px,3.1vw,14px) }
+  .sheetAdj .adminTotal { padding: 8px 10px; margin-bottom: 8px }
+  .sheetAdj .admAmtGrid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 10px; margin: 6px 0 0 }
+  .sheetAdj .admAmtRow { gap: 0; border-bottom: 0; padding-bottom: 0 }
+  .sheetAdj .admAmtIn { padding-block: 0 }
+  .sheetAdj .admAmtIn input { font-size: 15px; min-height: 34px }
+  .sheetAdj .admAmtName { font-size: 12px }
+}
+@media print { .sheetAdj { display: none !important } }
