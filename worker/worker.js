@@ -516,7 +516,13 @@ const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 
 async function handleOverrides(request, env) {
   const { method } = request;
-  const body = request.body ? await request.json().catch(() => null) : undefined;
+  const text = request.body ? await request.text() : "";
+  let body;
+  try {
+    body = text.trim() ? JSON.parse(text) : undefined;
+  } catch {
+    body = null;
+  }
   if (!(await isAdmin(env, passwordFrom(request, body)))) return json({ ok: false }, 401);
   if (body !== undefined && !isRecord(body)) return json({ ok: false }, 400);
   const kv = env.UNCLE_CONFIG;
