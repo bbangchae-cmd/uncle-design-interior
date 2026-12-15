@@ -1949,13 +1949,14 @@ dialog.workDialog { width: min(940px,94vw); max-width: 94vw; max-height: 88dvh; 
   .qs-table input.qsNum::-webkit-outer-spin-button,
   .qs-table input.qsNum::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0 }
   .qs-table td.r { white-space: nowrap }
-  .qs-table .c-desc { width: 20% }
+  .qs-table .c-desc { width: 18% }
   .qs-table .c-spec { width: 13% }
   .qs-table .c-qty { width: 9% }
   .qs-table .c-unit { width: 6% }
-  .qs-table .c-price { width: 16% }
-  .qs-table .c-amt { width: 19% }
-  .qs-table .c-rem { width: 17% }
+  .qs-table .c-price { width: 18% }
+  .qs-table .c-amt { width: 20% }
+  .qs-table .c-rem { width: 16% }
+  .qs-table input.qsNum[data-line-price] { padding: 0 }
   .qs-table .lineToggle { margin-right: 0 }
   .qs-table .lineToggle .toggleText { display: none }
   .qs-table .sitePending.linePending { font-size: 10px; text-align: center }
