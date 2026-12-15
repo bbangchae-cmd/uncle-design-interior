@@ -190,6 +190,7 @@ export const extras = [
   {
     key: "sash",
     label: "창호(샷시) 교체",
+    labelShort: "창호",
     stage: 3,
     note: "미선택하면 기존 창호 유지 + 필름 리폼",
     icon: "box",
@@ -239,6 +240,7 @@ export const extras = [
   {
     key: "door",
     label: "현관 중문",
+    labelShort: "현관",
     stage: 4,
     note: "미선택하면 현관 중문 없이 도어만 시공",
     icon: "door-open",
@@ -1760,7 +1762,7 @@ export function quote(input = {}) {
       });
       return {
         key: e.key,
-        label: variant ? `${e.label} — ${variant.label}` : e.label,
+        label: variant ? `${e.labelShort || e.label} ${variant.label}` : e.label,
         stage: e.stage,
         count,
         unit: e.unit || "",

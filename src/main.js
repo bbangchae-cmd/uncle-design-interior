@@ -2190,9 +2190,7 @@ function inquiryChips(inq) {
   const region = (regions.find((r) => r.key === s.region) || regions[0]).label;
   const opts = [
     ...q.extraRows.map((e) =>
-      e.variantLabel
-        ? `${e.label.split(" — ")[0]} ${e.variantLabel}`
-        : `${e.label.split(" (")[0]} ${e.count}${e.unit || ""}`.trim(),
+      e.variantLabel ? e.label : `${e.label.split(" (")[0]} ${e.count}${e.unit || ""}`.trim(),
     ),
     ...q.furnitureRows.map((f) => `${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}`),
   ];

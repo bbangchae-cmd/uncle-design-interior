@@ -499,7 +499,7 @@ test("30평 표준 올수리 + 중문·부분창호는 오늘의집 평균(5~6�
   assert.equal(typical.total, 63_583_500);
   assert.ok(typical.total >= 50_000_000 && typical.total < 70_000_000, String(typical.total));
   assert.deepEqual(typical.meta.variants, { sash: "partial", door: "slim" });
-  assert.equal(typical.extraRows.find((r) => r.key === "sash").label, "창호(샷시) 교체 — 부분 교체");
+  assert.equal(typical.extraRows.find((r) => r.key === "sash").label, "창호 부분 교체");
 });
 
 test("종류 선택은 등급·면적에 따라 함께 조정된다", () => {
