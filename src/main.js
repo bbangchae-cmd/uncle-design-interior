@@ -795,6 +795,8 @@ function saveView() {
   }
 }
 let restoredHint = "";
+// 대표가 의뢰 내역에서 고른 건(견적서·세밀조정이 이 건 조건으로 열린 상태)
+let loadedInquiry = null;
 const savedView = readSavedView();
 if (savedView) {
   const defaults = freshState();
@@ -1199,37 +1201,63 @@ function badgeHTML(q) {
 
 const adminOn = () => !!adminPass && !adminRestored;
 
-function adjustmentHTML(q) {
-  return `<div id="adjustments">
-<div class="adminHeading"><h1>세밀조정</h1><span>VAT 별도</span></div>
+/** 세밀조정 본문: 대시보드 페이지와 상세 견적서 창이 이 함수 하나로 같은 상태를 그립니다. */
+function adjustmentInnerHTML(q) {
+  return `<div class="adminHeading"><h1>세밀조정</h1><span>VAT 별도</span></div>
 <p class="adminMeta">${metaLine(q.meta)} · ${styles[state.style]}</p>
 <div class="adminTotal" aria-live="polite"><strong data-total>${won(q.total)}</strong><span data-korean>${q.korean}</span></div>
 ${q.siteCheckCount ? `<div class="siteNote">${siteNote(q)}</div>` : ""}
 <div class="admBuckets">${summaryBreakdown(q).map((b) =>
     `<div class="admBucket"><span>${esc(b.label)}</span><strong data-bucket="${b.key}">${won(b.amount)}</strong></div>`
   ).join("")}</div>
-${amountEditorHTML(q)}
-</div>`;
+${amountEditorHTML(q)}`;
+}
+
+function adjustmentHTML(q) {
+  return `<div id="adjustments">${adjustmentInnerHTML(q)}</div>`;
+}
+
+/**
+ * 상세 견적서 창 안의 세밀조정 블록.
+ * 손님에게는 절대 그리지 않고(관리자 로그인 필요), 의뢰건 미리보기(sheetContext)에서는
+ * 그 의뢰의 기준 금액을 보는 자리라 조정 대신 '세밀조정으로 돌아가기'를 씁니다.
+ * 안쪽 div 에 data-sheet-adj 를 두어 다시 그려도 펼침 상태가 유지됩니다.
+ */
+function sheetAdjustHTML(q) {
+  if (!adminOn() || sheetContext) return "";
+  return `<details class="dashOptions sheetAdj" open><summary>세밀조정 · 14개 공정 금액 · 현장 확인</summary>
+<div class="sheetAdjBody" data-sheet-adj>${adjustmentInnerHTML(q)}</div>
+</details>`;
 }
 
 function dashboardHTML(q, expanded) {
-  return `<section class="dashSection">
+  return `<section class="dashSection" id="inboxSection">
+<h2>들어온 의뢰 내역</h2>
+<p class="adminMeta">의뢰 건을 먼저 고르면, 그 건의 견적서와 세밀조정이 이어서 열립니다.</p>
+<div id="inbox">${inboxHTML()}</div>
+</section>
+<section class="dashSection" id="documents">
+<h2>견적서</h2>
+<p class="adminMeta">PDF 인쇄 · PNG 저장 · 카톡 복사</p>
+${loadedInquiryHTML()}
+${B("admin-sheet", loadedInquiry ? `${esc(loadedInquiry.name)} 의뢰건 상세 견적서 열기` : "현재 조건 14공정 상세 견적서 열기", "file-text", "dark action")}
+</section>
+<section class="dashSection">
 ${adjustmentHTML(q)}
-<details class="dashOptions"${expanded ? " open" : ""}>
+<details class="dashOptions" id="procOptions"${expanded ? " open" : ""}>
 <summary>상세 공정·옵션 세밀조정</summary>
 ${asideHTML()}
 ${materialPickerHTML()}
 ${matCardHTML(q)}
 </details>
 </section>
-<section class="dashSection" id="documents">
-<h2>견적서</h2>
-<p class="adminMeta">PDF 인쇄 · PNG 저장 · 카톡 복사</p>
-${B("admin-sheet", "현재 조건 14공정 상세 견적서 열기", "file-text", "dark action")}
-<h3>들어온 의뢰 내역</h3>
-<div id="inbox">${inboxHTML()}</div>
-</section>
-<section class="dashSection" id="settings"><h2>관리자</h2>${settingsHTML()}</section>`;
+<section class="dashSection" id="settings"><details class="dashOptions"><summary>관리자 설정 · 단가표 · 비밀번호 · 로그아웃</summary>${settingsHTML()}</details></section>`;
+}
+
+/** 지금 화면이 어떤 의뢰 건의 조건인지 알려 주는 줄 */
+function loadedInquiryHTML() {
+  if (!loadedInquiry) return `<p class="pickHint">${I("inbox")}<span>위 <span class="hl">들어온 의뢰 내역</span>에서 건을 고르면 그 건의 조건으로 바로 견적서를 열 수 있습니다. 새 견적은 위쪽 <span class="hl">간편 설문</span>으로 만드세요.</span></p>`;
+  return `<div class="inqSheetBar">${I("inbox")}<div><strong>${esc(loadedInquiry.name)} 의뢰 조건으로 작업 중${loadedInquiry.sample ? " [샘플]" : ""}</strong><span>${esc(loadedInquiry.at)} 접수 · 접수번호 ${esc(loadedInquiry.id)} · 아래 세밀조정까지 이 건 기준입니다</span></div><button type="button" class="inqSheetBack" data-do="clear-loaded">선택 해제</button></div>`;
 }
 
 function footerHTML() {
@@ -1535,7 +1563,7 @@ function render() {
     step = 1;
   }
   const survey = mode === "survey";
-  const expanded = $(".dashOptions")?.open;
+  const expanded = $("#procOptions")?.open;
   // 옵션 변경으로 다시 그릴 때 저장 전 단가 입력을 보존합니다.
   const settings = $("#adminCfg");
   $("#app").innerHTML =
@@ -1825,7 +1853,7 @@ function download() {
   const banner = sheetContext
     ? `<div class="inqSheetBar">${I("inbox")}<div><strong>의뢰건 견적서 · ${esc(sheetContext.name)}${sheetContext.sample ? " [샘플]" : ""}</strong><span>${esc(sheetContext.at)} 접수 · 접수번호 ${esc(sheetContext.id)} · 지금 단가로 다시 계산한 금액입니다</span></div><button type="button" class="inqSheetBack" data-do="sheet-back">세밀조정으로 돌아가기</button></div>`
     : "";
-  const body = `${banner}<div class="qs-actions">${B("print-quote", "PDF 저장 / 인쇄", "file-text", "dark action")}${B("save-png", "견적서 이미지(PNG) 저장", "image", "action")}${B("copy-quote", "카톡 공유용 텍스트 복사", "", "wide")}</div>
+  const body = `${banner}${sheetAdjustHTML(q)}<div class="qs-actions">${B("print-quote", "PDF 저장 / 인쇄", "file-text", "dark action")}${B("save-png", "견적서 이미지(PNG) 저장", "image", "action")}${B("copy-quote", "카톡 공유용 텍스트 복사", "", "wide")}</div>
 ${sheetHTML(q)}`;
   show(sheetContext ? `상세 견적서 · 의뢰건 ${esc(sheetContext.name)}` : "상세 견적서", body, true, "sheetDialog");
 }
@@ -2539,11 +2567,16 @@ function loadInquiryState(i) {
   presetFlash = "";
   calMonth = monthOf(state.startDate);
   restoredHint = `${inq.name} 의뢰 조건을 불러왔어요`;
+  loadedInquiry = { id: inq.id, name: inq.name, at: kstDate(inq.createdAt), sample: !!inq.sample };
   if (modal.open) closeModal();
   pushView();
   render();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-  toast("세밀조정에 의뢰 조건을 불러왔어요");
+  requestAnimationFrame(() => {
+    const target = $("#documents");
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    else window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  toast("의뢰 조건을 불러왔어요. 아래에서 견적서를 열 수 있습니다");
 }
 async function cycleInquiryStatus(i) {
   const inq = (inquiries || [])[i];
@@ -2700,6 +2733,18 @@ function refreshTotals() {
       Math.round(Number(el.value) || 0) !== baseGroupAmount(el.dataset.amt),
     );
   });
+  repaintSheet();
+}
+// 상세 견적서 창이 떠 있으면 창 안 견적서를 지금 값으로 다시 그립니다(입력 중인 칸은 조정 칸이라 포커스가 유지됩니다).
+let sheetRepaint = 0;
+function repaintSheet() {
+  if (!modal.open || !$("#quote-sheet")) return;
+  cancelAnimationFrame(sheetRepaint);
+  sheetRepaint = requestAnimationFrame(() => {
+    const sheet = $("#quote-sheet");
+    if (!modal.open || !sheet) return;
+    sheet.outerHTML = sheetHTML(quoteData(true));
+  });
 }
 
 const amountField = (target) =>
@@ -2851,14 +2896,14 @@ document.addEventListener("input", (e) => {
     return;
   }
   const el = amountField(e.target);
-  if (!el || !adminOn() || mode !== "detail") return;
+  if (!el || !adminOn() || (mode !== "detail" && !modal.open)) return;
   setAmountOverride(el.dataset.amt, el.value);
   refreshTotals();
 });
 
 document.addEventListener("change", (e) => {
   const key = e.target.dataset?.siteCheck;
-  if (key && adminOn() && !sheetContext && e.target.closest("#adjustments, #quote-sheet")) {
+  if (key && adminOn() && !sheetContext && e.target.closest("#adjustments, #quote-sheet, [data-sheet-adj]")) {
     const checks = new Set(state.siteChecks);
     if (e.target.checked) checks.add(key);
     else checks.delete(key);
@@ -2866,6 +2911,8 @@ document.addEventListener("change", (e) => {
     saveAdjustments();
     const q = quoteData(true);
     if ($("#adjustments")) $("#adjustments").outerHTML = adjustmentHTML(q);
+    const block = $("[data-sheet-adj]");
+    if (modal.open && block) block.outerHTML = `<div class="sheetAdjBody" data-sheet-adj>${adjustmentInnerHTML(q)}</div>`;
     const sheet = $("#quote-sheet");
     if (modal.open && sheet) sheet.outerHTML = sheetHTML(q);
     refreshTotals();
@@ -3044,9 +3091,14 @@ document.onclick = (e) => {
     case "mode-survey":
       closeModal();
       mode = "survey";
+      loadedInquiry = null;
       pushView();
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
+    case "clear-loaded":
+      loadedInquiry = null;
+      render();
+      return toast("의뢰 건 선택을 해제했습니다");
     case "mode-detail":
     case "scroll-calc":
     case "admin":
@@ -3124,6 +3176,13 @@ document.onclick = (e) => {
       state.siteChecks = [];
       saveAdjustments("DELETE", 0);
       render();
+      // 상세 견적서 창이 떠 있으면 창 안 블록·견적서도 초기화된 값으로 다시 그립니다.
+      if (modal.open) {
+        const block = $("[data-sheet-adj]");
+        if (block) block.outerHTML = `<div class="sheetAdjBody" data-sheet-adj>${adjustmentInnerHTML(quoteData(true))}</div>`;
+        const sheet = $("#quote-sheet");
+        if (sheet) sheet.outerHTML = sheetHTML(quoteData(true));
+      }
       return;
     case "admin-pw":
       return adminPassword();
