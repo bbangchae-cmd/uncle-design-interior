@@ -110,3 +110,31 @@ test("현장 확인은 조정보다 우선하고 한글 합계에서도 제외�
   assert.equal(checked.siteCheckGroups[0].siteCheck, true);
   assert.equal(checked.korean, quote({ overrides: { demolition: 0 } }).korean);
 });
+
+const rawRequest = (method, body) =>
+  new Request(`https://uncle-design-ai.example${path}`, {
+    method,
+    headers: { "X-Admin-Password": pass },
+    body,
+  });
+
+test("빈 본문 스트림이 있는 DELETE도 저장된 조정액과 체크를 초기화한다", async () => {
+  const e = env();
+  assert.equal((await call(e, path, { method: "PUT", pass, body: payload })).status, 200);
+  const request = rawRequest("DELETE", "");
+  assert.ok(request.body);
+  assert.equal((await worker.fetch(request, e)).status, 200);
+  const saved = await bodyOf(await call(e, path, { pass }));
+  assert.deepEqual(saved.overrides, {});
+  assert.deepEqual(saved.siteChecks, []);
+  assert.ok(saved.updatedAt);
+});
+
+test("빈 PUT과 깨진 JSON은 400이며 기존 값을 보존한다", async () => {
+  const e = env();
+  await call(e, path, { method: "PUT", pass, body: payload });
+  for (const [method, body] of [["PUT", ""], ["PUT", "{"], ["DELETE", "{"]]) {
+    assert.equal((await worker.fetch(rawRequest(method, body), e)).status, 400);
+  }
+  assert.deepEqual((await bodyOf(await call(e, path, { pass }))).overrides, overrides);
+});

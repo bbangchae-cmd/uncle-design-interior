@@ -67,8 +67,15 @@ async function localWorker(ctx, kv = new Map(), onOverride = () => {}) {
   await ctx.route(WORKER + "/**", async (route) => {
     const req = route.request();
     if (new URL(req.url()).pathname === "/api/overrides") onOverride(req.method());
+    const headers = req.headers();
+    let body = req.postDataBuffer();
+    // Cloudflare can expose a zero-byte DELETE as a non-null ReadableStream.
+    if (req.url() === WORKER + "/api/overrides" && req.method() === "DELETE" && !body?.length) {
+      headers["content-length"] = "0";
+      body = "";
+    }
     const response = await dispatch(req.url(), {
-      method: req.method(), headers: req.headers(), body: req.postDataBuffer(),
+      method: req.method(), headers, body,
     });
     await route.fulfill({
       status: response.status, headers: Object.fromEntries(response.headers),
@@ -151,7 +158,10 @@ async function syncSuite() {
     await sheetToggle.uncheck();
     check("견적서 해제 시 조정값 복구", !(await toggle(a).isChecked()) && await amount(a) === value + 1000000);
     await a.keyboard.press("Escape");
+    const resetResponse = a.waitForResponse((res) =>
+      res.url() === WORKER + "/api/overrides" && res.request().method() === "DELETE");
     await a.click('[data-do="amt-reset"]');
+    check("Content-Length 0 DELETE 초기화 응답 200", (await resetResponse).status() === 200);
     await a.waitForTimeout(800);
     const stored = () => JSON.parse(sharedKV.get("amount_overrides") || "{}");
     const reset = stored();
