@@ -184,29 +184,35 @@ const contact = `<address class="contact"><strong>엉클디자인 by 집고치�
 const SNS_LINKS = [
   {
     label: "네이버블로그",
+    short: "블로그",
     href: "https://blog.naver.com/ffffixus",
     icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#03C75A" d="M5.4 21V3h4L14.5 11V3h4.1v18h-4L9.5 13v8z"/></svg>`,
   },
   {
     label: "유튜브",
     href: "https://www.youtube.com/channel/UCTQDYakDlTt7gSH-zsIpyeA",
-    icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF0000" d="M23 12s0-3.6-.46-5.3a2.7 2.7 0 0 0-1.9-1.9C18.9 4.4 12 4.4 12 4.4s-6.9 0-8.64.4a2.7 2.7 0 0 0-1.9 1.9C1 8.4 1 12 1 12s0 3.6.46 5.3a2.7 2.7 0 0 0 1.9 1.9c1.74.4 8.64.4 8.64.4s6.9 0 8.64-.4a2.7 2.7 0 0 0 1.9-1.9C23 15.6 23 12 23 12z"/><path fill="#fff" d="M9.9 8.2v7.6l6.4-3.8z"/></svg>`,
+    icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ff5252" d="M23 12s0-3.6-.46-5.3a2.7 2.7 0 0 0-1.9-1.9C18.9 4.4 12 4.4 12 4.4s-6.9 0-8.64.4a2.7 2.7 0 0 0-1.9 1.9C1 8.4 1 12 1 12s0 3.6.46 5.3a2.7 2.7 0 0 0 1.9 1.9c1.74.4 8.64.4 8.64.4s6.9 0 8.64-.4a2.7 2.7 0 0 0 1.9-1.9C23 15.6 23 12 23 12z"/><path fill="#fff" d="M9.9 8.2v7.6l6.4-3.8z"/></svg>`,
   },
   {
     label: "인스타그램",
+    short: "인스타",
     href: "https://instagram.com/design_by_uncle",
-    icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="5.4" fill="none" stroke="#E1306C" stroke-width="2"/><circle cx="12" cy="12" r="4.1" fill="none" stroke="#E1306C" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.25" fill="#E1306C"/></svg>`,
+    icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="5.4" fill="none" stroke="#ff80aa" stroke-width="2"/><circle cx="12" cy="12" r="4.1" fill="none" stroke="#ff80aa" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.25" fill="#ff80aa"/></svg>`,
   },
 ];
 const PHONE = "0507-1357-1254";
 
 function snsBarHTML() {
   const [blog, youtube, instagram] = SNS_LINKS;
-  const link = (l) =>
-    `<a class="snsLink" href="${l.href}" target="_blank" rel="noopener noreferrer" title="${l.label} 새 창에서 열기">${l.icon}<span>${l.label}</span></a>`;
+  const brand = "엉클디자인 by 집고치는삼촌";
+  const labels = (full, short) => short
+    ? `<span class="snsFull">${full}</span><span class="snsShort">${short}</span>`
+    : `<span>${full}</span>`;
+  const link = ({ href, label, short, icon }) =>
+    `<a class="snsLink" href="${href}" target="_blank" rel="noopener noreferrer" title="${label}" aria-label="${label}">${icon}${labels(label, short)}</a>`;
   return `<div class="snsBar" id="snsBar">
 <nav class="snsBarIn" aria-label="전화·홈·소식 바로가기">
-<a class="snsBrand" href="tel:050713571254" title="${PHONE} 로 전화 걸기">${I("phone")}<span>엉클디자인 by 집고치는삼촌</span><small>${PHONE}</small></a>
+<a class="snsBrand" href="tel:050713571254" title="${brand} ${PHONE}" aria-label="${brand} ${PHONE}">${I("phone")}${labels(brand, "집고삼")}<small class="snsFull">${PHONE}</small></a>
 ${link(blog)}
 ${B("home", "홈", "house", "snsLink snsHome")}
 ${link(youtube)}
