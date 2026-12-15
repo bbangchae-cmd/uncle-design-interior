@@ -189,10 +189,29 @@ export const extras = [
   },
   {
     key: "sash",
-    label: "KCC 24mm 로이유리 샷시",
+    label: "창호(샷시) 교체",
     stage: 3,
-    note: "발코니 이중창 250(고급형) · 거실·안방·작은방",
+    note: "미선택하면 기존 창호 유지 + 필름 리폼",
     icon: "box",
+    // 창호는 교체 범위를 직접 고릅니다. 미선택 = 기존 창호 유지(창호공사 없음).
+    defaultVariant: "full",
+    variants: [
+      {
+        key: "partial",
+        label: "부분 교체",
+        note: "거실·안방 등 노후 창만 교체",
+      },
+      {
+        key: "full",
+        label: "전체 PVC 이중창",
+        note: "KCC·LX 24mm 로이유리 · 거실·안방·작은방",
+      },
+      {
+        key: "premium",
+        label: "프리미엄 시스템창호",
+        note: "독일식 시스템창호 · 고기밀·고단열",
+      },
+    ],
   },
   {
     key: "aircon",
@@ -219,10 +238,28 @@ export const extras = [
   },
   {
     key: "door",
-    label: "현관 초슬림 3연동 중문",
+    label: "현관 중문",
     stage: 4,
-    note: "이몸도어 · 제품·설치비 포함",
+    note: "미선택하면 현관 중문 없이 도어만 시공",
     icon: "door-open",
+    defaultVariant: "slim",
+    variants: [
+      {
+        key: "slim",
+        label: "초슬림 3연동 중문",
+        note: "이몸도어 · 제품·설치비 포함",
+      },
+      {
+        key: "swing",
+        label: "스윙도어·양개 중문",
+        note: "양개 스윙 · 제품·설치비 포함",
+      },
+      {
+        key: "sliding",
+        label: "원슬라이딩 프리미엄",
+        note: "플랫 원슬라이딩 · 제품·설치비 포함",
+      },
+    ],
   },
 ];
 
@@ -554,9 +591,27 @@ export const stages = [
     no: 3,
     key: "window",
     label: "창호공사",
-    base(c) {
-      const t = (v) => gv(v, c);
-      return [
+    // 창호는 고른 교체 범위(부분·전체·프리미엄)에 따라 철거부터 자재까지 내역이 달라집니다.
+    // 미선택(기존 창호 유지 + 필름 리폼)이면 창호공사 금액이 0입니다.
+    base() {
+      return [];
+    },
+    add(c) {
+      if (!c.has("sash")) {
+        // 창호 미선택: 기존 창호를 그대로 쓰고 필름 리폼으로 마감합니다(금액 0).
+        if (c.scope !== "full") return [];
+        return [
+          infoLine(
+            "기존 창호 유지",
+            "필름 리폼으로 마감",
+            "창호 종류를 고르면 이 공정에 교체 내역이 들어갑니다.",
+          ),
+        ];
+      }
+      const v = variantOf(extras[1], c.variants);
+      const t = (value) => gv(value, c);
+      const small = Math.max(1, c.rooms - 2);
+      const clear = (equip, transport) => [
         line(
           "기존 창호 철거·실링 마감",
           "-",
@@ -564,16 +619,56 @@ export const stages = [
           "식",
           t([300000, 400000, 500000]),
         ),
-        line("장비대", "-", 1, "식", t([250000, 300000, 350000])),
-        line("운송비", "-", 1, "식", t([150000, 200000, 250000])),
+        line("장비대", "-", 1, "식", t(equip)),
+        line("운송비", "-", 1, "식", t(transport)),
       ];
-    },
-    add(c) {
-      if (!c.has("sash")) return [];
-      const t = (v) => gv(v, c);
-      const small = Math.max(1, c.rooms - 2);
-      return scaleExtra(
-        [
+      let lines;
+      if (v.key === "partial") {
+        lines = [
+          ...clear([150000, 200000, 250000], [100000, 120000, 150000]),
+          line(
+            "KCC 발코니 이중창 250 (고급형)",
+            "거실 · 26T무 그린로이 · 부분 교체",
+            1,
+            "식",
+            t([1500000, 1740000, 2100000]),
+          ),
+          line(
+            "KCC 발코니 이중창 250 (고급형)",
+            "안방 · 26T무 그린로이 · 부분 교체",
+            1,
+            "식",
+            t([900000, 1040000, 1250000]),
+          ),
+        ];
+      } else if (v.key === "premium") {
+        lines = [
+          ...clear([500000, 500000, 650000], [300000, 300000, 400000]),
+          line(
+            "시스템창호 (독일식 고기밀)",
+            "거실 · 3중 복층유리",
+            1,
+            "식",
+            t([5200000, 6000000, 7200000]),
+          ),
+          line(
+            "시스템창호 (독일식 고기밀)",
+            "안방 · 3중 복층유리",
+            1,
+            "식",
+            t([3000000, 3500000, 4200000]),
+          ),
+          line(
+            "시스템창호 (독일식 고기밀)",
+            "작은방 · 3중 복층유리",
+            small,
+            "식",
+            t([2200000, 2500000, 3000000]),
+          ),
+        ];
+      } else {
+        lines = [
+          ...clear([250000, 300000, 350000], [150000, 200000, 250000]),
           line(
             "KCC 발코니 이중창 250 (고급형)",
             "거실 · 26T무 그린로이",
@@ -595,9 +690,9 @@ export const stages = [
             "식",
             t([1400000, 1800000, 2000000]),
           ),
-        ],
-        "sash",
-      );
+        ];
+      }
+      return scaleExtra(lines, "sash");
     },
   },
   {
@@ -631,17 +726,37 @@ export const stages = [
     },
     add(c) {
       if (!c.has("door")) return [];
-      const t = (v) => gv(v, c);
+      const v = variantOf(extras[4], c.variants);
+      const t = (value) => gv(value, c);
+      const spec = {
+        slim: [
+          "현관 초슬림 3연동 중문",
+          "이몸도어",
+          [850000, 950000, 1150000],
+          [200000, 250000, 320000],
+        ],
+        swing: [
+          "현관 스윙도어·양개 중문",
+          "이몸도어 · 양개 스윙",
+          [1050000, 1180000, 1450000],
+          [260000, 320000, 400000],
+        ],
+        sliding: [
+          "현관 원슬라이딩 중문",
+          "이몸도어 · 플랫 원슬라이딩",
+          [1450000, 1600000, 1950000],
+          [330000, 400000, 500000],
+        ],
+      }[v.key] || [
+        "현관 초슬림 3연동 중문",
+        "이몸도어",
+        [850000, 950000, 1150000],
+        [200000, 250000, 320000],
+      ];
       return scaleExtra(
         [
-          line(
-            "현관 초슬림 3연동 중문",
-            "이몸도어",
-            1,
-            "식",
-            t([1100000, 1300000, 1600000]),
-          ),
-          line("중문 시공비", "-", 1, "식", t([260000, 300000, 350000])),
+          line(spec[0], spec[1], 1, "식", t(spec[2])),
+          line("중문 시공비", "-", 1, "식", t(spec[3])),
         ],
         "door",
       );
@@ -1161,6 +1276,25 @@ export function extraCount(extra, counts) {
 }
 
 /**
+ * 종류를 고를 수 있는 추가 공정(창호·중문)의 현재 선택지.
+ * 고른 값이 없거나 알 수 없는 값이면 그 항목의 기본 선택지(창호=전체, 중문=3연동)를 돌려줍니다.
+ */
+export function variantOf(extra, variants) {
+  if (!extra || !Array.isArray(extra.variants) || !extra.variants.length) return null;
+  const key = variants && typeof variants === "object" ? variants[extra.key] : "";
+  return (
+    extra.variants.find((v) => v.key === key) ||
+    extra.variants.find((v) => v.key === extra.defaultVariant) ||
+    extra.variants[0]
+  );
+}
+
+/** 고른 종류의 이름 (예: '전체 PVC 이중창'). 종류가 없는 항목은 빈 문자열. */
+export function variantLabel(extra, variants) {
+  return variantOf(extra, variants)?.label || "";
+}
+
+/**
  * 추가 공정 1개를 골랐을 때 늘어나는 금액(등급·개수 반영).
  * 한 추가 공정이 여러 공정(예: 확장·단열 → 5.목공 + 13.설비)에 내역을 남기므로
  * 14개 공정 전체를 훑어 그 추가 공정으로 생긴 금액을 모두 더합니다.
@@ -1179,6 +1313,7 @@ export function extraAmount(extra, input = {}) {
     scope: input.scope === "partial" ? "partial" : "full",
     region: input.region === "other" ? "other" : "busan",
     counts: input.counts || {},
+    variants: input.variants && typeof input.variants === "object" ? input.variants : {},
     picked: processes.map((p) => p.key).filter((k) => (input.processes || []).includes(k)),
     has: (k) => k === def.key,
   };
@@ -1504,6 +1639,7 @@ function normalize(input = {}) {
     picked,
     chosen,
     counts: input.counts || {},
+    variants: input.variants && typeof input.variants === "object" ? input.variants : {},
     style: Number.isInteger(input.style) ? input.style : 0,
   };
 }
@@ -1526,6 +1662,7 @@ export function quote(input = {}) {
     region: meta.region,
     picked: meta.picked,
     counts: meta.counts,
+    variants: meta.variants,
     has,
   };
 
@@ -1611,6 +1748,7 @@ export function quote(input = {}) {
     .filter((e) => has(e.key))
     .map((e) => {
       const count = e.max ? extraCount(e, meta.counts) : 1;
+      const variant = variantOf(e, meta.variants);
       const amount = extraAmount(e, {
         area: meta.area,
         grade: grades[meta.gi].key,
@@ -1618,19 +1756,24 @@ export function quote(input = {}) {
         baths: meta.baths,
         scope: meta.scope,
         counts: meta.counts,
+        variants: meta.variants,
       });
       return {
         key: e.key,
-        label: e.label,
+        label: variant ? `${e.label} — ${variant.label}` : e.label,
         stage: e.stage,
         count,
         unit: e.unit || "",
+        variant: variant ? variant.key : "",
+        variantLabel: variant ? variant.label : "",
         amount,
-        detail: e.detail
-          ? e.detail(count)
-          : e.max
-            ? `${count}${e.unit} × ${(amount / count / MAN).toLocaleString("ko-KR")}만 원`
-            : e.note,
+        detail: variant
+          ? variant.note
+          : e.detail
+            ? e.detail(count)
+            : e.max
+              ? `${count}${e.unit} × ${(amount / count / MAN).toLocaleString("ko-KR")}만 원`
+              : e.note,
       };
     });
 
@@ -1669,6 +1812,9 @@ export function quote(input = {}) {
     furniture: furnitureKeys.filter((k) => meta.chosen.includes(k)),
     counts: Object.fromEntries(
       [...extraRows, ...furnitureRows].filter((r) => r.unit).map((r) => [r.key, r.count]),
+    ),
+    variants: Object.fromEntries(
+      extraRows.filter((r) => r.variant).map((r) => [r.key, r.variant]),
     ),
     style: meta.style,
     materials: materialRows.map(

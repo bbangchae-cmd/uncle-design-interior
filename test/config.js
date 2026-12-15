@@ -26,7 +26,7 @@ const base = {
 test("설정이 없으면 기본 단가 그대로 계산한다", () => {
   setConfig(DEFAULT_CONFIG);
   const q = quote(base);
-  assert.equal(q.total, 59_783_500);
+  assert.equal(q.total, 58_883_500);
   assert.equal(getConfig().travel, 2_000_000);
   assert.equal(getConfig().warranty, "시공 완료 후 1년 무상 A/S 보증");
 });
@@ -89,5 +89,5 @@ test("일부 항목만 저장해도 나머지는 기본값을 쓴다", () => {
   assert.equal(c.furniture.entry, DEFAULT_CONFIG.furniture.entry);
   assert.equal(c.gradeRates.고급형, 250);
   setConfig(DEFAULT_CONFIG);
-  assert.equal(quote(base).total, 59_783_500);
+  assert.equal(quote(base).total, 58_883_500);
 });
