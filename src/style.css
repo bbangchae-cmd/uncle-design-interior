@@ -841,9 +841,10 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .variantRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3em;padding:.1em .05em .2em}
 .variantBtn{display:flex;flex-direction:column;align-items:flex-start;gap:.05em;padding:.42em .5em;border-radius:9px;background:#f4f6fa;border:1px solid #e5e9f2;font-size:.8em;font-weight:700;color:#3b3a48;text-align:left;line-height:1.25;letter-spacing:-.02em}
 .variantBtn small{font-size:.82em;font-weight:600;color:#6b7280;letter-spacing:-.02em}
-.variantBtn b{font-size:.9em;font-weight:800;color:#312e81}
+.variantBtn .vPrice{margin-top:.12em;font-size:.86em;font-weight:800;color:#312e81;letter-spacing:-.01em}
 .variantBtn.on{background:#eef2ff;border-color:#6366f1;color:#312e81;box-shadow:inset 0 0 0 1px #6366f1}
 .variantBtn.on small{color:#4f46e5}
+.variantBtn.on .vPrice{color:#4338ca}
 .caseBlock{margin-top:.9vw;background:#ffffff;border-radius:14px;padding:.85em .95em}
 .caseHead{display:flex;align-items:center;justify-content:space-between;gap:.6em;flex-wrap:wrap}
 .caseHead h3{margin:0}

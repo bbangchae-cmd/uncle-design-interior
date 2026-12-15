@@ -303,7 +303,7 @@ async function suite(label, viewport) {
   await showResult();
   const noSash = await totalNum();
   await toStep4();
-  const chipMan = async (sel) => wonToNum(await page.locator(`${sel} b`).innerText());
+  const chipMan = async (sel) => wonToNum(await page.locator(`${sel} .vPrice`).innerText());
   const partialMan = await chipMan('[data-do="variant-sash-partial"]');
   await page.click('[data-do="variant-sash-partial"]');
   await page.waitForTimeout(250);

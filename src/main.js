@@ -931,7 +931,7 @@ function variantChips(e, on, current) {
   const chip = (key, label, note) =>
     `<button type="button" class="variantBtn${chosenKey === key ? " on" : ""}" data-do="variant-${e.key}-${key}" aria-pressed="${chosenKey === key}">${label}${
       note ? `<small>${note}</small>` : ""
-    }${key === "none" ? "" : `<b>+${Math.round(extraAmount(e, { ...state, counts: state.counts, variants: { ...state.variants, [e.key]: key } }) / 10000).toLocaleString("ko-KR")}만</b>`}</button>`;
+    }${key === "none" ? "" : `<span class="vPrice">+${Math.round(extraAmount(e, { ...state, counts: state.counts, variants: { ...state.variants, [e.key]: key } }) / 10000).toLocaleString("ko-KR")}만</span>`}</button>`;
   return `<div class="variantRow" role="group" aria-label="${e.label} 종류">
 ${chip("none", "미선택", on ? "" : e.note.replace("미선택하면 ", ""))}
 ${e.variants.map((v) => chip(v.key, v.label, v.note)).join("")}</div>`;
