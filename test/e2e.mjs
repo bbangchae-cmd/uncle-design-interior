@@ -453,6 +453,11 @@ async function suite(label, viewport) {
   page.on("response", (r) => {
     if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`);
   });
+  // 의뢰 카드 견적서 창에서 고친 값이 서버(/api/overrides)로 가는지 보려고 요청을 세어 둡니다.
+  const ovCalls = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/overrides")) ovCalls.push(r.method());
+  });
   const total = () => page.locator("[data-total]").first().innerText();
   const totalNum = async () => wonToNum(await total());
   const noHScroll = async (where) => {
@@ -1499,8 +1504,11 @@ async function suite(label, viewport) {
     );
     const chipText = await page.locator(".inqCard").first().locator(".inqChips").innerText();
     check(`[${label}] 의뢰 조건 칩(지역·평수·등급)`, /평/.test(chipText) && /(실속형|표준형|고급형)/.test(chipText), chipText.replace(/\n/g, " "));
+    const firstCardName = (await page.locator(".inqCard").first().locator(".inqWho strong").innerText()).trim();
     await page.locator('[data-do^="inq-sheet-"]').first().click();
-    await page.waitForTimeout(1800);
+    await page.waitForSelector("dialog[open] #quote-sheet", { timeout: 15000 });
+    await page.waitForTimeout(900);
+    const dlgInq = page.locator("dialog[open]");
     const sheetLogo = page.locator('.qs-title img[src$="brand-logo-full.png"]');
     check(`[${label}] 견적서 제목과 풀 로고 분리`, await sheetLogo.isVisible() &&
       await sheetLogo.evaluate((img) => {
@@ -1509,7 +1517,7 @@ async function suite(label, viewport) {
         return img.naturalWidth > 0 && img.height >= 34 && img.height <= 42 &&
           text.getBoundingClientRect().right < img.getBoundingClientRect().left;
       }));
-    const sheetTxt = (await page.locator("dialog[open]").innerText()).replace(/\n/g, " ");
+    const sheetTxt = (await dlgInq.innerText()).replace(/\n/g, " ");
     check(
       `[${label}] 의뢰건 상세 견적서 열림`,
       /의뢰건 견적서/.test(sheetTxt) && /집 계 표/.test(sheetTxt),
@@ -1517,15 +1525,73 @@ async function suite(label, viewport) {
     );
     check(`[${label}] 의뢰건 견적서에 접수번호`, /SAMPLE-|INQ-/.test(sheetTxt));
     check(
-      `[${label}] 의뢰건 미리보기에는 창 안 세밀조정 없이 '돌아가기'만`,
-      (await page.locator("dialog[open] [data-sheet-adj]").count()) === 0 &&
-        (await page.locator('dialog[open] [data-do="sheet-back"]').count()) === 1,
+      `[${label}] 의뢰 카드 견적서 → 그 의뢰 건 이름·접수번호로 열림`,
+      sheetTxt.includes(firstCardName) && (await page.evaluate(() =>
+        document.querySelector("dialog[open] .inqSheetBar strong")?.textContent || "")).includes("의뢰건 견적서"),
+      firstCardName,
     );
+    /* 의뢰 카드의 `견적서` 버튼: `조건 불러오기 → 상세 견적서 열기`와 똑같이 창 안에서 바로 고칠 수 있어야 합니다. */
+    const inqAdj = dlgInq.locator("[data-sheet-adj]");
+    check(`[${label}] 의뢰 카드 견적서 → 창 안 세밀조정·현장 확인 즉시 노출`,
+      (await inqAdj.count()) === 1 &&
+        (await dlgInq.locator(".sheetAdj").evaluate((el) => el.open)) &&
+        (await dlgInq.locator(".sheetAdj summary").innerText()).includes("세밀조정"));
+    check(`[${label}] 의뢰 카드 견적서 → 14공정 금액칸·현장 확인·조정 전체 초기화`,
+      (await inqAdj.locator("[data-amt]").count()) === 14 &&
+        (await inqAdj.locator("[data-site-check]").count()) === 14 &&
+        await inqAdj.locator('[data-do="amt-reset"]').isVisible());
+    const inqQty = dlgInq.locator("#quote-sheet [data-line-qty]");
+    const inqPrice = dlgInq.locator("#quote-sheet [data-line-price]");
+    const inqLineChk = dlgInq.locator("#quote-sheet [data-line-site-check]");
+    check(`[${label}] 의뢰 카드 견적서 → 품목 수량·단가 입력칸·품목 현장 확인`,
+      (await inqQty.count()) > 0 && (await inqPrice.count()) > 0 && (await inqLineChk.count()) > 0 &&
+        await inqQty.first().isVisible() && await inqPrice.first().isVisible() &&
+        await inqLineChk.first().isEditable(),
+      `${await inqQty.count()}/${await inqPrice.count()}/${await inqLineChk.count()}`);
+    const inqGrand = async () => wonToNum(await dlgInq.locator("[data-sheet-grand]").innerText());
+    const inqTotal0 = await inqGrand();
+    // 품목 수량 수정 → 그 줄 금액·공정 소계·합계가 창 안에서 바로 다시 계산됩니다.
+    const lineKey = await inqQty.first().getAttribute("data-line-qty");
+    const lineAmount = async () => wonToNum(await dlgInq.locator(`[data-line-amount="${lineKey}"]`).innerText());
+    const lineBefore = await lineAmount();
+    const qtyBefore = Number(await inqQty.first().inputValue());
+    const ovBefore = ovCalls.length;
+    await inqQty.first().fill(String(qtyBefore + 1));
+    await page.waitForTimeout(350);
+    const lineAfter = await lineAmount();
+    check(`[${label}] 의뢰 카드 견적서 → 창 안 품목 수량 수정·합계 재계산`,
+      lineAfter > lineBefore && (await inqGrand()) === inqTotal0 + (lineAfter - lineBefore),
+      `${lineBefore} → ${lineAfter} / 총 ${inqTotal0} → ${await inqGrand()}`);
+    await page.waitForTimeout(900);
+    check(`[${label}] 의뢰 카드 견적서 → 창 안 수정이 서버(/api/overrides)로 동기화`,
+      ovCalls.slice(ovBefore).includes("PUT"), ovCalls.slice(ovBefore).join());
+    // 공정 단위 현장 확인 → 금액은 합계에서 제외되고 파란 표시로 바뀝니다.
+    const grpKey = await inqAdj.locator("[data-amt]").first().getAttribute("data-amt");
+    const grpAmt = Number(await inqAdj.locator("[data-amt]").first().inputValue());
+    const beforeCheck = await inqGrand();
+    await inqAdj.locator("[data-site-check]").first().check();
+    await page.waitForTimeout(600);
+    check(`[${label}] 의뢰 카드 견적서 → 창 안 현장 확인 체크·합계 제외`,
+      (await inqAdj.locator(".admAmtGrid .siteChecked").count()) === 1 &&
+        (await inqGrand()) === beforeCheck - grpAmt &&
+        (await dlgInq.locator("#quote-sheet").innerText()).includes("현장 확인 후"),
+      `${beforeCheck} → ${await inqGrand()} (−${grpAmt}, ${grpKey})`);
+    // 창 안 조정 전체 초기화 → 창·뒤 화면이 함께 이 의뢰의 기준 금액으로 원복됩니다.
+    await inqAdj.locator('[data-do="amt-reset"]').click();
+    await page.waitForTimeout(900);
+    check(`[${label}] 의뢰 카드 견적서 → 창 안 조정 초기화로 원복`,
+      (await inqGrand()) === inqTotal0 &&
+        (await inqAdj.locator("[data-adj-count]").innerText()) === "조정 없음");
     await page.locator('[data-do="sheet-back"]').first().click();
     await page.waitForTimeout(1000);
     check(
-      `[${label}] 의뢰건 견적서 닫으면 세밀조정으로 복귀`,
-      (await page.locator("dialog[open]").count()) === 0,
+      `[${label}] 의뢰건 견적서 닫으면 뒤 화면이 그 의뢰 조건 그대로`,
+      (await page.locator("dialog[open]").count()) === 0 &&
+        (await totalNum()) === inqTotal0 &&
+        (await panel.locator("[data-adj-count]").first().innerText()) === "조정 없음" &&
+        (await panel.locator(".inqSheetBar").innerText()).includes("의뢰 조건으로 작업 중") &&
+        (await panel.locator("#adjustments [data-amt]").count()) === 14,
+      `${await totalNum()} vs ${inqTotal0}`,
     );
     await page.click("header .brand");
     await checkStart("대시보드 로고");
