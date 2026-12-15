@@ -1,3 +1,4 @@
+import { adminAction, adminRoute, styleGuides, stylePhotos } from "./views.js";
 import "pretendard/dist/web/variable/pretendardvariable.css";
 import "./style.css";
 import {
@@ -134,7 +135,6 @@ const styles = [
   "북유럽 감성",
   "프리미엄 럭셔리",
 ];
-const roomNames = ["거실", "주방 / 식당", "안방", "욕실"];
 // 희망 시공 일정 (설문 4단계 맨 아래 달력에서 고름 · 견적 금액에는 영향 없음)
 // 예전에 저장된 값(1개월 이내 / 1~2개월 / …)과 예전 의뢰도 그대로 읽히도록 남겨 둡니다.
 const schedules = [
@@ -157,16 +157,6 @@ const scheduleTextFrom = (s) => {
 const scheduleText = () => scheduleTextFrom(state) || "미정 · 상담에서 조율";
 /** 저장된 의뢰·비교함 조건(다른 state)의 희망 일정 표기 */
 const scheduleTextFor = (s) => scheduleTextFrom(s) || "미정 · 상담에서 조율";
-const roomKeys = ["", "kitchen", "bedroom", "bath"];
-const styleTone = [
-  { wall: "회벽화이트", floor: "화이트 오크" },
-  { wall: "화이트", floor: "내추럴 오크" },
-  { wall: "포그그레이", floor: "베이지 오크" },
-  { wall: "그레이지", floor: "그레이 오크" },
-  { wall: "밀크화이트", floor: "애쉬" },
-  { wall: "실크 토프", floor: "월넛" },
-];
-
 const notice = `<p class="notice">※ 본 견적은 실제 시공 견적서의 14개 공정·단가를 기준으로 산출한 예상치이며, 현장 상태(철거 범위·단열·배관·샷시 등)에 따라 달라질 수 있습니다. 정확한 금액은 방문 실측 후 확정됩니다.</p>`;
 
 const NABER_FORM = "https://form.naver.com/edit/y4AHhUPgDaGoO4SMDxHS3g";
@@ -404,7 +394,7 @@ const faq = [
 ];
 
 const materialsFor = (gi, si) => {
-  const tone = styleTone[si];
+  const tone = styleGuides[si];
   const rows = materialRows();
   const pick = (key) => rows.find((r) => r.key === key)?.name || "";
   const sw = pick("switch");
@@ -523,13 +513,12 @@ function includedList(q) {
     });
 }
 
-/** 체크 리스트 형태의 포함 공정·자재 목록. amounts=true 는 관리자 전용 금액 표시. */
-function includedHTML(q, amounts = false) {
+/** 손님용 포함 공정·자재 목록. */
+function includedHTML(q) {
   return `<div class="inclList">${includedList(q)
     .map(
       (b) => `<div class="inclRow"><em class="inclTick">${I("check")}</em>
-<div class="inclBody"><strong>${esc(b.label)}</strong><span>${esc(b.items.join(" · ") || b.note)}</span></div>
-${amounts ? `<b class="inclAmt" data-bucket="${b.key}">${won(b.amount)}</b>` : ""}</div>`,
+<div class="inclBody"><strong>${esc(b.label)}</strong><span>${esc(b.items.join(" · ") || b.note)}</span></div></div>`,
     )
     .join("")}</div>`;
 }
@@ -537,7 +526,7 @@ ${amounts ? `<b class="inclAmt" data-bucket="${b.key}">${won(b.amount)}</b>` : "
 /** 자재를 바꾸면 사양·체크리스트·합계를 그 자리에서 다시 그립니다. */
 function refreshMaterials() {
   if (mode !== "survey") {
-    paint();
+    render();
     return;
   }
   const q = quoteData();
@@ -547,8 +536,6 @@ function refreshMaterials() {
   if (mc) mc.outerHTML = matCardHTML(q);
   const panel = $("#inclPanel");
   if (panel) panel.innerHTML = includedHTML(q);
-  const adm = $("#admBreak");
-  if (adm) adm.outerHTML = adminBreakdownHTML(q);
   document.querySelectorAll("[data-total]").forEach((el) => (el.textContent = won(q.total)));
   document.querySelectorAll("[data-korean]").forEach((el) => (el.textContent = q.korean));
   draw();
@@ -561,20 +548,20 @@ const baseGroupAmount = (key) =>
 const overrideCount = () => Object.keys(state.overrides || {}).length;
 
 function amountInput(g) {
-  return `<label class="admAmtIn"><input type="number" min="0" step="10000" inputmode="numeric" data-amt="${g.key}" value="${Math.round(g.amount)}" aria-label="${esc(g.label)} 금액(원)"><em>원</em></label>`;
+  return `<label class="admAmtIn"><input type="number" min="0" step="1" inputmode="numeric" data-amt="${g.key}" value="${Math.round(g.amount)}" aria-label="${esc(g.label)} 금액(원)"><em>원</em></label>`;
 }
 
 function amountEditorHTML(q) {
   const n = overrideCount();
-  return `<details class="admAmtEdit"${n ? " open" : ""}>
-<summary>14개 공정 금액 직접 수정 <em data-adj-count>${n ? `${n}개 공정 조정 적용 중` : "조정 없음"}</em></summary>
-<div class="admAmtGrid">${q.activeGroups
+  return `<div class="admAmtEdit">
+<div class="adminHeading"><h3>14개 공정 금액 조정</h3><span data-adj-count>${n ? `${n}개 공정 조정 적용 중` : "조정 없음"}</span></div>
+<div class="admAmtGrid">${q.groups
     .map(
       (g) => `<div class="admAmtRow"><span class="admAmtName">${g.no}. ${esc(g.label)}</span>${amountInput(g)}</div>`,
     )
     .join("")}</div>
-<div class="admAmtBtns">${B("amt-reset", "조정 전체 초기화", "", "")}${B("download", "상세 견적서로 확인", "file-text", "")}</div>
-</details>`;
+<div class="admAmtBtns">${B("amt-reset", "조정 전체 초기화")}</div>
+</div>`;
 }
 
 const DEFAULT_STATE = {
@@ -647,7 +634,6 @@ function writeMaterials() {
   }
 }
 state.materials = readMaterials();
-let room = 0;
 // 화면 모드: "survey" = 간편 설문 위저드(첫 진입 기본), "detail" = 기존 상세 견적 계산기
 let mode = "survey";
 // 설문 단계: 1~4 = 질문, 5 = 결과 화면
@@ -861,31 +847,31 @@ function applyView(s) {
   restoring = true;
   // 1단계로 돌아오면 추천 프리셋 카드는 미선택 상태로 보입니다(고른 조건 값은 그대로).
   presetFlash = "";
-  const hadModal = modal.open;
   if (modal.open) modal.close();
+  if (s?.mode === "detail" && !adminOn()) {
+    restoring = false;
+    goHome();
+    return adminLogin();
+  }
   const prevMode = mode;
   const prevStep = step;
   mode = s && s.mode === "detail" ? "detail" : "survey";
   step = Math.min(5, Math.max(1, Number(s && s.step) || 1));
+  if (prevMode === mode && prevStep === step) {
+    restoring = false;
+    return;
+  }
   render();
   restoring = false;
   // 화면(단계·모드)이 실제로 바뀌었을 때만 맨 위로 올린다.
   // 모달만 닫힌 경우(뒤로가기)에는 보던 위치를 그대로 둔다.
-  if (prevMode !== mode || prevStep !== step) {
-    if (mode === "survey") $("#survey")?.scrollIntoView({ behavior: "auto", block: "start" });
-    else window.scrollTo({ top: 0, behavior: "auto" });
-  } else if (!hadModal && mode === "detail") {
-    window.scrollTo({ top: 0, behavior: "auto" });
-  }
+  if (mode === "survey") $("#survey")?.scrollIntoView({ behavior: "auto", block: "start" });
+  else window.scrollTo(0, 0);
 }
 
 const quoteData = () => quote(state);
 const scopeLabel = (scope = state.scope) =>
   scope === "partial" ? "부분 시공" : "전체 올수리";
-const photo = (i, s = state.style) =>
-  `<img alt="${styles[s]} ${roomNames[i]}" src="./${
-    s === 0 ? (i ? "r" + i : 0) : i ? `s${s}-${roomKeys[i]}` : s
-  }.webp">`;
 const countOf = (e) =>
   Math.min(e.max || 1, Math.max(1, Math.round(Number(state.counts?.[e.key]) || e.defaultCount || 1)));
 const isFurniture = (key) => furnitureOptions.some((o) => o.key === key);
@@ -917,7 +903,7 @@ function modeTabsHTML() {
     "survey",
     "간편 설문",
     "4단계 · 1분 예상 견적",
-  )}${tab("detail", "상세 견적", "공정별 세밀 조정")}</div>`;
+  )}${tab("detail", "세밀조정 · 견적서", "관리자")}</div>`;
 }
 
 function headerHTML() {
@@ -926,7 +912,7 @@ function headerHTML() {
 <img class="brandSym" src="./brand-symbol.png" alt="" width="36" height="36" decoding="async">
 <span class="brandName">UNCLE DESIGN</span></button><span class="slogan">부산 중심 · 전국 시공</span>
 ${modeTabsHTML()}
-<nav>${B("scroll-calc", "견적 계산기", "", mode === "detail" ? "active" : "")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
+<nav>${B("start-survey", "간편 설문")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
 ${B("admin", "관리자", "lock", "adminTop" + (adminOn() ? " on" : ""))}${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>`;
 }
 
@@ -983,7 +969,7 @@ ${g.featured ? '<em class="badge">기본 추천</em>' : ""}
     .map((name, i) =>
       B(
         "style-" + i,
-        `<img alt="${name} 스타일 예시" src="./${i}.webp">${name}${state.style === i ? "<em>" + I("check") + "</em>" : ""}`,
+        `<img alt="${name} 스타일 예시" src="./${i}.webp" loading="lazy">${name}${state.style === i ? "<em>" + I("check") + "</em>" : ""}`,
         "",
         state.style === i ? "chosen" : "",
       ),
@@ -1044,14 +1030,14 @@ function galleryHTML() {
 <div class="workGrid">${showcases
     .map(
       (w, i) => `<article class="workCard">
-<button type="button" class="workFig" data-do="work-${i}" aria-label="${w.name} ${w.room} 자재 스펙 보기">
+<button type="button" class="workFig" data-do="work-${i}" aria-label="${w.name} ${w.room} 자세히 보기">
 <img alt="${w.name} ${w.room} 시공 사례" src="${w.photo}" loading="lazy"><span class="workRoom">${w.room}</span></button>
 <div class="workBody"><strong>${w.name}</strong><span class="caseMeta">${w.areaLabel}</span>
 <div class="workChips">${w.materials
         .slice(0, 3)
         .map(([, v]) => `<span>${v}</span>`)
         .join("")}</div>
-<div class="workLinks">${B("work-" + i, "자재 스펙" + I("chevron-right"), "", "workMore")}<a href="${w.url}" target="_blank" rel="noopener noreferrer">후기 보기</a></div>
+<div class="workLinks">${B("work-" + i, "자세히 보기" + I("chevron-right"), "", "workMore")}<a href="${w.url}" target="_blank" rel="noopener noreferrer">후기 보기</a></div>
 </div></article>`,
     )
     .join("")}</div>
@@ -1063,15 +1049,26 @@ function galleryHTML() {
 </div>`;
 }
 
-function simHTML() {
-  return `<section id="sim"><div class="title"><div><h2>${styles[state.style]} 스타일 예상 시안</h2><p id="simMeta">${metaLine(quoteData().meta)} 조건에 맞춘 스타일 무드입니다. 마감재는 상담 시 확정합니다.</p></div>
-<div class="tabs">${B("rooms", "공간별 보기", "layout-grid", "active")}${B("compare", "비교 보기 (A/B)", "columns-2")}${B("gallery", "갤러리", "image")}</div></div>
-<div class="hero">${photo(room)}<span>${roomNames[room]}</span><div>${B("zoom", "<u>확대</u>", "maximize")}</div></div>
-<div class="thumbs">${roomNames
-    .map((name, i) => (room === i ? "" : B("room-" + i, photo(i) + "<span>" + name + "</span>")))
-    .join("")}</div>
-${galleryHTML()}
-<div class="caseBlock" id="cases">${casesInner()}</div></section>`;
+function photoSet(index) {
+  return stylePhotos(index).map(({ room, src }) =>
+    `<figure><img src="${src}" alt="${styles[index]} ${room}" loading="lazy" decoding="async"><figcaption>${room}</figcaption></figure>`
+  ).join("");
+}
+
+function stylePanel() {
+  return `<section class="svPanel stylePanel">
+<h3>내 스타일 사진 4컷 <small>${styles[state.style]}</small></h3>
+<div class="styleThumbs">${photoSet(state.style)}</div>
+${B("photo-" + state.style, "자세히 보기", "chevron-right", "photoMore")}
+</section>`;
+}
+
+function styleDetail(index) {
+  const guide = styleGuides[index];
+  if (!guide) return;
+  show(styles[index], `<p class="photoConcept">벽 ${guide.wall} · 바닥 ${guide.floor} — ${guide.concept}</p>
+<h4>마감 포인트</h4><ul class="workList">${guide.points.map((point) => `<li>${point}</li>`).join("")}</ul>
+<div class="photoGrid">${photoSet(index)}</div>`, true, "workDialog photoDialog");
 }
 
 function matchedCases() {
@@ -1121,67 +1118,38 @@ function badgeHTML(q) {
 </div>`;
 }
 
-const adminOn = () => !!adminPass;
+const adminOn = () => !!adminPass && !adminRestored;
 
-/** 설문 결과 화면: 관리자에게만 보이는 6개 분류 합계 */
-function adminBreakdownHTML(q) {
-  return `<div class="svPanel svPanelWide admPanel" id="admBreak">
-<h3>${I("wallet")}공정별 금액 <small>대표님 로그인 상태에서만 보입니다</small></h3>
-<div class="admBuckets">${summaryBreakdown(q)
-    .filter((b) => b.amount > 0)
-    .map(
-      (b) => `<div class="admBucket"><span>${esc(b.label)}</span><strong data-bucket="${b.key}">${won(b.amount)}</strong></div>`,
-    )
-    .join("")}</div>
-<div class="svBucketTotal"><span>합계금액 (VAT별도)</span><strong data-total>${won(q.total)}</strong></div>
+function adjustmentHTML(q) {
+  return `<div id="adjustments">
+<div class="adminHeading"><h1>세밀조정</h1><span>VAT 별도</span></div>
+<p class="adminMeta">${metaLine(q.meta)} · ${styles[state.style]}</p>
+<div class="adminTotal" aria-live="polite"><strong data-total>${won(q.total)}</strong><span data-korean>${q.korean}</span></div>
+<div class="admBuckets">${summaryBreakdown(q).map((b) =>
+    `<div class="admBucket"><span>${esc(b.label)}</span><strong data-bucket="${b.key}">${won(b.amount)}</strong></div>`
+  ).join("")}</div>
 ${amountEditorHTML(q)}
 </div>`;
 }
 
-function estimateInner(q) {
-  const m = q.meta;
-  // 손님에게는 공정별 금액 없이 포함 공정·자재만, 관리자에게는 14개 공정 금액과 금액 수정 입력을 보여 줍니다.
-  const rows = adminOn()
-    ? q.activeGroups
-        .map(
-          (g) => `<div class="item"><div class="itemMain"><span><b class="noB">${g.no}</b>${g.label}</span>${amountInput(g)}</div>
-<small>${g.lines.length}개 품목 · ${g.lines
-            .slice(0, 2)
-            .map((l) => l.name)
-            .join(" · ")}${g.lines.length > 2 ? " 외" : ""}</small></div>`,
-        )
-        .join("")
-    : includedHTML(q);
-  return `<section class="estCard"><h2>예상 견적</h2>
-<p class="estMeta">${metaLine(m)}</p>
-<div class="estRows">${rows}</div>
-${adminOn() ? `<div class="admAmtBar"><em data-adj-count>${overrideCount() ? `${overrideCount()}개 공정 조정 적용 중` : "조정 없음"}</em>${B("amt-reset", "조정 초기화", "")}</div>` : ""}
-<div class="total" aria-live="polite"><span>합계금액 (VAT별도)</span><strong data-total>${won(q.total)}</strong></div>
-${badgeHTML(q)}
-${notice}
-${sheetNotes(q).map((n) => `<p class="notice sub">${n}</p>`).join("")}
-<footer>${
-    adminOn()
-      ? B("download", "상세 견적서 다운로드 (관리자 전용)", "file-text", "dark action")
-      : B("consult", "방문실측 · 무료 상담 신청", "headset", "dark action")
-  }${B(
-    adminOn() ? "consult" : "mode-survey",
-    adminOn() ? "방문실측 · 무료 상담" : "간편 설문으로 보기",
-    adminOn() ? "headset" : "clipboard-list",
-    "action",
-  )}</footer>
-${planToolsHTML()}
-<p class="adminOnlyNote${adminOn() ? " on" : ""}">${
-    adminOn()
-      ? "관리자 로그인 상태입니다. 공정별 금액을 직접 고칠 수 있고, 14개 공정 상세 견적서(집계표·세부 내역서)를 PDF/PNG로 열 수 있습니다."
-      : `※ 상세 공정별 세부 내역서(PDF)는 방문 실측·상담 후 제공됩니다.`
-  }</p></section>
+function dashboardHTML(q, expanded) {
+  return `<section class="dashSection">
+${adjustmentHTML(q)}
+<details class="dashOptions"${expanded ? " open" : ""}>
+<summary>상세 공정·옵션 세밀조정</summary>
+${asideHTML()}
+${materialPickerHTML()}
 ${matCardHTML(q)}
-${materialPickerHTML()}`;
-}
-
-function estimateHTML(q) {
-  return `<article id="estimate">${estimateInner(q)}</article>`;
+</details>
+</section>
+<section class="dashSection" id="documents">
+<h2>견적서</h2>
+<p class="adminMeta">PDF 인쇄 · PNG 저장 · 카톡 복사</p>
+${B("admin-sheet", "현재 조건 14공정 상세 견적서 열기", "file-text", "dark action")}
+<h3>들어온 의뢰 내역</h3>
+<div id="inbox">${inboxHTML()}</div>
+</section>
+<section class="dashSection" id="settings"><h2>관리자</h2>${settingsHTML()}</section>`;
 }
 
 function footerHTML() {
@@ -1189,10 +1157,6 @@ function footerHTML() {
     .map(([q, a]) => `<details name="faq"><summary>${q}</summary><p>${a}</p></details>`)
     .join("")}</section>
 <footer class="company">${contact}<button type="button" class="adminLink${adminOn() ? " on" : ""}" data-do="admin">${I("lock")}${adminOn() ? "관리자 (로그인됨)" : "관리자"}</button></footer>`;
-}
-
-function barHTML(q) {
-  return `<button type="button" class="barTotal" data-do="scroll-estimate"><small>합계금액 (VAT별도)</small><strong data-total>${won(q.total)}</strong></button>${B("consult", "방문실측 · 무료 상담", "", "dark")}`;
 }
 
 // ── 간편 설문 모드 (4단계 위저드 → 결과) ─────────────────────────────
@@ -1344,8 +1308,9 @@ ${g.featured ? '<em class="svBadge">추천</em>' : ""}<strong>${g.key}</strong><
 <div class="svQ"><div class="svLabel">스타일 <small>사진을 눌러 선택</small></div>
 <div class="svStyles">${styles
     .map(
-      (name, i) => `<button type="button" class="svStyle${state.style === i ? " on" : ""}" data-do="style-${i}" aria-pressed="${state.style === i}">
-<img alt="${name} 스타일 예시" src="./${i}.webp" loading="lazy"><span>${name}</span>${state.style === i ? `<em class="svTick">${I("check")}</em>` : ""}</button>`,
+      (name, i) => `<div class="styleChoice"><button type="button" class="svStyle${state.style === i ? " on" : ""}" data-do="style-${i}" aria-pressed="${state.style === i}">
+<img alt="${name} 스타일 예시" src="./${i}.webp" loading="lazy"><span>${name}</span>${state.style === i ? `<em class="svTick">${I("check")}</em>` : ""}</button>
+<button type="button" class="photoMore" data-do="photo-${i}" aria-label="${name} 자세히 보기">자세히 보기 ${I("chevron-right")}</button></div>`,
     )
     .join("")}</div></div>`;
 }
@@ -1438,8 +1403,7 @@ ${presetResultHTML()}
 <div class="svHeroMain"><span class="svKicker">대표 인테리어 예상 총액</span><strong data-total>${won(q.total)}</strong><small>VAT 별도 · <span data-korean>${q.korean}</span></small></div>
 ${badgeHTML(q)}
 </div>
-<div class="svCtas">${B("consult", "무료 방문 실측 상담 신청", "headset", "dark action")}${adminOn() ? B("mode-detail", "공정별로 자세히 보기", "sliders-horizontal", "action") : ""}</div>
-${adminOn() ? adminBreakdownHTML(q) : ""}
+<div class="svCtas">${B("consult", "무료 방문 실측 상담 신청", "headset", "dark action")}${adminOn() ? B("mode-detail", "세밀조정 · 견적서", "sliders-horizontal", "action") : ""}</div>
 <div class="svStack">
 <div class="svPanel svPanelWide"><h3>${I("list-checks")}포함 공정 &amp; 주요 적용 자재</h3>
 <div id="inclPanel">${includedHTML(q)}</div>
@@ -1449,6 +1413,7 @@ ${timelineHTML(q)}
 ${materialPickerHTML()}
 <p class="notice svNotice">※ 상세 공정별 세부 견적서는 현장 방문 실측 및 전문 상담 후 제공됩니다.</p>
 <p class="svRestart">${B("sv-restart", "처음부터 다시 고르기")}</p>
+${stylePanel()}
 ${galleryHTML()}
 <div class="svSticky"><span class="svStickyTotal"><small>예상 견적 · VAT 별도</small><strong data-total>${won(q.total)}</strong></span><button type="button" class="dark" data-do="consult">무료 상담 신청</button></div>
 </section>`;
@@ -1485,26 +1450,36 @@ function timelineHTML(q) {
 
 function render() {
   const q = quoteData();
+  if (!adminOn() && mode === "detail") {
+    mode = "survey";
+    step = 1;
+  }
   const survey = mode === "survey";
+  const expanded = $(".dashOptions")?.open;
+  // 옵션 변경으로 다시 그릴 때 저장 전 단가 입력을 보존합니다.
+  const settings = $("#adminCfg");
   $("#app").innerHTML =
     headerHTML() +
-    `<main class="${survey ? "surveyMain" : ""}">${
+    `<main class="${survey ? "surveyMain" : "dashboard"}">${
       survey
         ? restoredBannerHTML() +
           surveyHTML() +
           (step < 5
             ? `<section class="survey svCases" id="cases">${casesInner()}</section>`
             : "")
-        : restoredBannerHTML() + asideHTML() + simHTML() + estimateHTML(q)
+        : dashboardHTML(q, expanded)
     }</main>` +
-    footerHTML() +
-    (survey ? "" : `<div class="bar" id="bar">${barHTML(q)}</div>`) +
+    (survey ? footerHTML() : "") +
     snsBarHTML();
+  if (!survey) {
+    if (settings) $("#adminCfg").replaceWith(settings);
+    bindSettings();
+    if (!inquiries && !inboxLoading) adminInquiries();
+  }
   draw();
   fitSnsBar();
   requestAnimationFrame(fitSnsBar);
   bindArea();
-  bindSheet();
   saveView();
 }
 
@@ -1528,9 +1503,11 @@ function paint() {
   if (m2) m2.textContent = q.meta.m2;
   const svOut = $("#svAreaOut");
   if (svOut) svOut.textContent = `${state.area}평 / ${q.meta.m2}㎡`;
-  const simMeta = $("#simMeta");
-  if (simMeta)
-    simMeta.textContent = `${metaLine(q.meta)} 조건에 맞춘 스타일 무드입니다. 마감재는 상담 시 확정합니다.`;
+  if ($("#adjustments")) {
+    $("#adjustments").outerHTML = adjustmentHTML(q);
+    $("#matPick").outerHTML = materialPickerHTML();
+    $("#matCard").outerHTML = matCardHTML(q);
+  }
   document.querySelectorAll(".extra").forEach((el) => {
     const key = (el.dataset.do || "").replace("extra-", "");
     const o = optionOf(key);
@@ -1540,12 +1517,8 @@ function paint() {
   document.querySelectorAll("[data-do^='area-']").forEach((el) => {
     el.classList.toggle("chosen", el.dataset.do === "area-" + state.area);
   });
-  const est = $("#estimate");
-  if (est) est.innerHTML = estimateInner(q);
   const cs = $("#cases");
   if (cs) cs.innerHTML = casesInner();
-  const bar = $("#bar");
-  if (bar) bar.innerHTML = barHTML(q);
   draw();
 }
 
@@ -1576,27 +1549,17 @@ function bindArea() {
   }
 }
 
-function bindSheet() {
-  const sel = $("#compareStyle");
-  const grid = $("#cGrid");
-  if (!sel || !grid) return;
-  const paintCompare = () => {
-    const j = +sel.value;
-    grid.innerHTML = [state.style, j]
-      .map((k) => B("style-" + k, photo(0, k) + styles[k] + " 스타일"))
-      .join("");
-  };
-  sel.onchange = paintCompare;
-  paintCompare();
-}
-
 function show(title, body, large = false, extraClass = "") {
   modal.className = (large ? "large" : "") + (extraClass ? " " + extraClass : "");
-  modal.innerHTML = B("close", "", "x", "close") + "<h2>" + title + "</h2>" + body;
+  modal.innerHTML = B("close", "", "x", "close") + '<h2 id="dialogTitle">' + title + "</h2>" + body;
+  modal.setAttribute("aria-labelledby", "dialogTitle");
+  if (modal.classList.contains("workDialog")) modal.setAttribute("aria-label", title);
+  else modal.removeAttribute("aria-label");
+  modal.querySelector(".close").setAttribute("aria-label", "닫기");
   draw();
-  if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
-  bindSheet();
+  if (modal.open) return;
+  modal.showModal();
   // 뒤로가기로 닫을 수 있게 히스토리에 한 칸 남긴다
   if (!restoring) {
     try {
@@ -1774,7 +1737,7 @@ ${sheetNotes(q).map((n) => n + "<br>").join("")}
 function download() {
   const q = quoteData();
   const banner = sheetContext
-    ? `<div class="inqSheetBar">${I("inbox")}<div><strong>의뢰건 견적서 · ${esc(sheetContext.name)}${sheetContext.sample ? " [샘플]" : ""}</strong><span>${esc(sheetContext.at)} 접수 · 접수번호 ${esc(sheetContext.id)} · 지금 단가로 다시 계산한 금액입니다</span></div><button type="button" class="inqSheetBack" data-do="sheet-back">현재 계산기로 돌아가기</button></div>`
+    ? `<div class="inqSheetBar">${I("inbox")}<div><strong>의뢰건 견적서 · ${esc(sheetContext.name)}${sheetContext.sample ? " [샘플]" : ""}</strong><span>${esc(sheetContext.at)} 접수 · 접수번호 ${esc(sheetContext.id)} · 지금 단가로 다시 계산한 금액입니다</span></div><button type="button" class="inqSheetBack" data-do="sheet-back">세밀조정으로 돌아가기</button></div>`
     : "";
   const body = `${banner}<div class="qs-actions">${B("print-quote", "PDF 저장 / 인쇄", "file-text", "dark action")}${B("save-png", "견적서 이미지(PNG) 저장", "image", "action")}${B("copy-quote", "카톡 공유용 텍스트 복사", "", "wide")}</div>
 ${sheetHTML(q)}`;
@@ -2084,7 +2047,7 @@ function workDetail(i) {
   show(
     `${w.name} · ${w.room}`,
     `<p class="workMeta">${w.areaLabel} · ${w.headline}</p>
-<div class="workShot"><img alt="${w.name} ${w.room} 시공 사례" src="${w.photo}"></div>
+<div class="workShot"><img alt="${w.name} ${w.room} 시공 사례" src="${w.photo}" loading="lazy"></div>
 <h4>마감 포인트</h4>
 <ul class="workList">${w.points.map((p) => `<li>${p}</li>`).join("")}</ul>
 <h4>사용 자재 스펙</h4>
@@ -2103,14 +2066,10 @@ function menu() {
     '<img class="menuLogo" src="./brand-logo-full.png" alt="엉클디자인 by 집고치는삼촌">',
     '<div class="stack">' +
       B("home", "처음 화면(홈)으로", "house", "wide") +
-      `<button type="button" class="adminEntry${adminOn() ? " on" : ""}" data-do="admin">${I("lock")}<span>${adminOn() ? "관리자 설정 열기" : "관리자 로그인"}<small>단가·상세견적 · 4자리 비밀번호</small></span></button>` +
-      B("mode-survey", "1분 예상 견적") +
-      B("scroll-calc", "견적 자세히 계산하기") +
+      `<button type="button" class="adminEntry${adminOn() ? " on" : ""}" data-do="admin">${I("lock")}<span>${adminOn() ? "세밀조정 · 견적서" : "관리자 로그인"}<small>단가·상세견적 · 4자리 비밀번호</small></span></button>` +
       B("scroll-cases", "시공 사례") +
       B("plan-open", `플랜 비교함 ${compare.length}/${COMPARE_MAX}`, "columns-2") +
       B("consult", "상담 신청") +
-      (adminOn() ? B("download", "현재 계산기 상세 견적서 (관리자 전용)") : "") +
-      (adminOn() ? B("admin-inbox", "들어온 의뢰 내역", "inbox") : "") +
       B("save", "내 프로젝트") +
       B("profile", "로그인 / 별명") +
       "</div>" +
@@ -2179,7 +2138,7 @@ const readAdminPass = () => {
   }
 };
 let adminPass = readAdminPass();
-// 이번 방문에서 저장된 세션으로 관리자가 된 경우(서버에 아직 확인하지 않음)
+// 저장된 비밀번호를 서버에서 검증하기 전에는 관리자 화면을 표시하지 않습니다.
 let adminRestored = !!adminPass;
 function rememberAdminPass(pw) {
   adminRestored = false;
@@ -2237,12 +2196,11 @@ function adminLogin(message = "") {
     const pw = $("#adminPw").value.trim();
     if (!pw) return;
     const res = await postJSON("/config", { password: pw, verify: true });
+    if (!modal.open || !e.target.isConnected) return;
     if (res?.ok) {
       adminPass = pw;
       rememberAdminPass(pw);
-      render();
-      cleanAdminURL();
-      adminPanel();
+      adminEntry();
     } else {
       $("#adminMsg").textContent =
         res?.status === 401 || res?.error === "비밀번호가 올바르지 않습니다."
@@ -2253,7 +2211,7 @@ function adminLogin(message = "") {
 }
 
 const admField = (label, key, value, unit = "만원") =>
-  `<label class="adm"><span>${label}</span><input type="number" min="0" step="1" data-k="${key}" value="${value}"><em>${unit}</em></label>`;
+  `<label class="adm"><span>${label}</span><input type="number" min="0" step="1" inputmode="numeric" data-k="${key}" value="${value}"><em>${unit}</em></label>`;
 
 /* ══════════════════ 견적 의뢰 (Cloudflare Worker + KV `inquiries`) ═════════════
  * 손님이 결과 화면의 상담 창에서 성함·연락처를 남기면 그때의 조건과 총액이
@@ -2382,18 +2340,27 @@ function inquiryChips(inq) {
   };
 }
 
-async function loadInquiries(force = false) {
-  if (inquiries && !force) return inquiries;
+let inboxLoading = false;
+let inboxFailed = false;
+async function adminInquiries(message = "") {
+  if (!adminOn() || inboxLoading) return;
+  inboxLoading = true;
+  inboxFailed = false;
+  const session = adminPass;
   const res = await apiGet("/api/inquiries");
+  inboxLoading = false;
+  if (session !== adminPass) return;
   if (res?.status === 401) {
-    adminPass = "";
-    forgetAdminPass();
-    adminLogin("로그인이 만료되었습니다. 비밀번호를 다시 입력해 주세요.");
-    return null;
+    logout();
+    return adminLogin("로그인이 만료되었습니다. 비밀번호를 다시 입력해 주세요.");
   }
-  if (!res?.ok) return null;
-  inquiries = Array.isArray(res.inquiries) ? res.inquiries : [];
-  return inquiries;
+  inquiries = res?.ok && Array.isArray(res.inquiries) ? res.inquiries : null;
+  inboxFailed = !inquiries;
+  const inbox = $("#inbox");
+  if (inbox) {
+    inbox.innerHTML = inboxHTML(message);
+    draw();
+  }
 }
 
 function inquiryCardHTML(inq, i) {
@@ -2416,29 +2383,13 @@ ${inq.memo ? `<p class="inqMemo">“${esc(inq.memo)}”</p>` : ""}
 </div></article>`;
 }
 
-async function adminInquiries(message = "") {
-  show(
-    "들어온 의뢰 내역",
-    `<div class="adminPanel"><p class="adminSub">불러오는 중…</p></div>`,
-    true,
-    "inqDialog",
-  );
-  const list = await loadInquiries(true);
-  if (!list) {
-    show(
-      "들어온 의뢰 내역",
-      `<div class="adminPanel"><p class="adminSub">의뢰 내역을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.</p>
-<p class="inqMsg err">${esc(message)}</p><div class="admBtns"><button type="button" data-do="inq-refresh">다시 불러오기</button><button type="button" data-do="admin">관리자 설정으로</button></div></div>`,
-      true,
-      "inqDialog",
-    );
-    return;
-  }
+function inboxHTML(message = "") {
+  const list = inquiries;
+  if (!list) return !inboxFailed ? "<p>의뢰를 불러오는 중입니다.</p>" :
+    `<p>의뢰 내역을 불러오지 못했습니다.</p>${B("inq-refresh", "다시 불러오기")}`;
   const shown = inquiryFilter === "전체" ? list : list.filter((x) => (x.status || "신규") === inquiryFilter);
   const fresh = list.filter((x) => (x.status || "신규") === "신규").length;
-  show(
-    "들어온 의뢰 내역",
-    `<div class="adminPanel inqPanel">
+  return `<div class="inqPanel">
 <div class="inqSummary">
 <div><small>전체</small><strong>${list.length}건</strong></div>
 <div><small>신규</small><strong class="hot">${fresh}건</strong></div>
@@ -2448,12 +2399,8 @@ async function adminInquiries(message = "") {
 <div class="inqTabs">${["전체", ...INQ_STATUS].map((k) => `<button type="button" class="inqTab${inquiryFilter === k ? " on" : ""}" data-do="inq-filter-${k}">${k}${k === "전체" ? ` ${list.length}` : ""}</button>`).join("")}</div>
 ${shown.length ? `<div class="inqGrid">${shown.map((x) => inquiryCardHTML(x, list.indexOf(x))).join("")}</div>` : `<p class="adminSub">아직 들어온 의뢰가 없습니다. 손님이 결과 화면의 <b>무료 상담 신청 → 견적 의뢰 접수하기</b>를 누르면 여기에 쌓입니다.</p>`}
 <p class="inqMsg">${esc(message)}</p>
-<div class="admBtns"><button type="button" data-do="admin">관리자 설정으로</button></div>
 <p class="svNote">※ <b>[샘플]</b>은 사이트 기본 예제 4가지 조건을 관리자가 바로 눌러 보도록 넣어 둔 예시입니다. 삭제해도 됩니다.</p>
-</div>`,
-    true,
-    "inqDialog",
-  );
+</div>`;
 }
 
 /** 의뢰건 조건을 그대로 불러와 그 의뢰건의 상세 견적서를 연다 */
@@ -2461,8 +2408,7 @@ let sheetRestore = null;
 function openInquirySheet(i) {
   const inq = (inquiries || [])[i];
   if (!inq) return;
-  const prevOverrides = state.overrides;
-  sheetRestore = { state: JSON.parse(JSON.stringify({ ...state, overrides: prevOverrides })) };
+  sheetRestore = state;
   state = sanitizeState(inq.state || {});
   state.overrides = {};
   sheetContext = {
@@ -2475,16 +2421,11 @@ function openInquirySheet(i) {
 }
 /** 의뢰건 견적서를 닫고 원래 계산기 조건으로 되돌립니다. */
 function restoreSheetState(silent = false) {
-  if (sheetRestore?.state) {
-    const o = sheetRestore.state.overrides;
-    state = sanitizeState(sheetRestore.state);
-    state.overrides = o && typeof o === "object" ? o : {};
-    writeMaterials();
-  }
+  if (sheetRestore) state = sheetRestore;
   sheetRestore = null;
   sheetContext = null;
   render();
-  if (!silent) toast("현재 계산기 조건으로 돌아왔습니다");
+  if (!silent) toast("기존 세밀조정 조건으로 돌아왔습니다");
 }
 
 function loadInquiryState(i) {
@@ -2494,8 +2435,7 @@ function loadInquiryState(i) {
   state = sanitizeState(inq.state || {});
   state.overrides = prevOverrides;
   writeMaterials();
-  mode = "survey";
-  step = 5;
+  mode = "detail";
   presetFlash = "";
   calMonth = monthOf(state.startDate);
   restoredHint = `${inq.name} 의뢰 조건을 불러왔어요`;
@@ -2503,7 +2443,7 @@ function loadInquiryState(i) {
   pushView();
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
-  toast("의뢰 조건을 계산기에 불러왔어요");
+  toast("세밀조정에 의뢰 조건을 불러왔어요");
 }
 async function cycleInquiryStatus(i) {
   const inq = (inquiries || [])[i];
@@ -2512,7 +2452,6 @@ async function cycleInquiryStatus(i) {
   const next = INQ_STATUS[(cur + 1) % INQ_STATUS.length];
   const res = await apiSend("PATCH", `/api/inquiries/${encodeURIComponent(inq.id)}`, { status: next });
   if (!res?.ok) return adminInquiries(res?.error || "상태를 바꾸지 못했습니다.");
-  inquiries = inquiries.map((x, k) => (k === i ? { ...x, status: next } : x));
   adminInquiries(`${inq.name} 의뢰 상태를 ‘${next}’로 바꿨습니다.`);
 }
 async function deleteInquiry(i) {
@@ -2521,16 +2460,13 @@ async function deleteInquiry(i) {
   if (!confirm(`${inq.name} 의뢰를 삭제할까요? 되돌릴 수 없습니다.`)) return;
   const res = await apiSend("DELETE", `/api/inquiries/${encodeURIComponent(inq.id)}`);
   if (!res?.ok) return adminInquiries(res?.error || "삭제하지 못했습니다.");
-  inquiries = inquiries.filter((_, k) => k !== i);
   adminInquiries("의뢰를 삭제했습니다.");
 }
 
-function adminPanel(message = "") {
+function settingsHTML() {
   const c = getConfig();
   const man = (v) => Math.round(Number(v || 0) / 10000);
-  show(
-    "관리자 · 단가 설정",
-    `<div class="adminPanel">
+  return `<div class="adminPanel">
 <p class="adminSub">저장하면 이 사이트를 보는 모든 고객 화면에 바로 반영됩니다.</p>
 <form id="adminCfg">
 <fieldset><legend>등급별 평당 단가</legend>
@@ -2556,23 +2492,12 @@ ${admField("공과잡비 (평당)", "overhead-full", man(c.overhead.full))}
 ${admField("타지역 출장·경비", "travel", man(c.travel))}
 <label class="adm wide"><span>A/S 보증 문구</span><input type="text" maxlength="80" data-k="warranty" value="${esc(c.warranty)}"><em></em></label>
 </fieldset>
-<fieldset class="adminSheetBox"><legend>상세 견적서 (관리자 전용)</legend>
-<p class="adminSub">지금 계산기에 올려 둔 조건 그대로 14개 공정 집계표·세부 내역서를 열어 <strong>PDF 인쇄 / PNG 저장 / 카톡 복사</strong>할 수 있습니다. (의뢰건 견적서는 아래 <b>들어온 의뢰 내역</b>에서 그 의뢰 조건으로 열립니다.)</p>
-${B("admin-sheet", "현재 계산기 조건 상세 견적서 열기", "file-text", "dark action")}
-</fieldset>
-<fieldset class="adminSheetBox"><legend>들어온 의뢰 내역</legend>
-<p class="adminSub">손님이 결과 화면에서 남긴 간편 견적 의뢰를 <strong>누가 · 언제 · 어떤 조건 · 총액</strong>으로 보고, 그 의뢰건의 14공정 상세 견적서를 바로 열어 인쇄·PDF로 넘길 수 있습니다.</p>
-${B("admin-inbox", "들어온 의뢰 내역 열기", "inbox", "action")}
-</fieldset>
+<p class="adminMsg" role="status" id="adminMsg"></p>
 <div class="admBtns"><button class="dark action" type="submit">저장</button><button type="button" data-do="admin-pw">비밀번호 변경</button><button type="button" data-do="admin-logout">로그아웃</button></div>
-<p class="adminMsg" id="adminMsg">${esc(message)}</p>
-</form>
-<div class="admPanel admPanelModal"><h4 class="admPanelTitle">${I("wallet")}현재 조건 공정별 금액 수정</h4>
-<p class="adminSub">금액을 고치면 총액과 상세 견적서에 바로 반영되고 이 브라우저에 저장됩니다. (조정 <span data-adj-count>${overrideCount() ? `${overrideCount()}개 공정 적용 중` : "없음"}</span>)</p>
-<div class="svBucketTotal admTotal"><span>합계금액 (VAT별도)</span><strong data-total>${won(quoteData().total)}</strong></div>
-${amountEditorHTML(quoteData())}
-</div></div>`,
-  );
+</form></div>`;
+}
+
+function bindSettings() {
   $("#adminCfg").onsubmit = async (e) => {
     e.preventDefault();
     const val = (k) => Number($(`[data-k="${k}"]`).value) || 0;
@@ -2601,13 +2526,13 @@ ${amountEditorHTML(quoteData())}
       warranty: $(`[data-k="warranty"]`).value.trim(),
     };
     const res = await postJSON("/config", { password: adminPass, config });
+    if (!adminOn() || !e.target.isConnected) return;
     if (res?.ok && res.config) {
       setConfig(res.config);
       render();
-      adminPanel("저장했습니다. 새로고침하거나 다른 기기로 열어도 이 단가가 적용됩니다.");
+      $("#adminMsg").textContent = "저장했습니다. 다른 기기에서도 새 단가가 적용됩니다.";
     } else if (res?.error === "비밀번호가 올바르지 않습니다.") {
-      adminPass = "";
-      forgetAdminPass();
+      logout();
       adminLogin("로그인이 만료되었습니다. 비밀번호를 다시 입력해 주세요.");
     } else {
       $("#adminMsg").textContent = res?.error || "저장하지 못했습니다.";
@@ -2620,8 +2545,8 @@ function adminPassword() {
     "관리자 비밀번호 변경",
     `<div class="adminPanel"><p class="adminSub">관리자 페이지에 들어올 때 쓰는 비밀번호입니다.</p>
 <form id="pwForm">
-<label class="adm"><span>새 비밀번호</span><input type="password" id="pwNew" minlength="4" maxlength="30" required><em></em></label>
-<label class="adm"><span>새 비밀번호 확인</span><input type="password" id="pwNew2" minlength="4" maxlength="30" required><em></em></label>
+<label class="adm"><span>새 비밀번호</span><input type="password" inputmode="numeric" id="pwNew" minlength="4" maxlength="30" required><em></em></label>
+<label class="adm"><span>새 비밀번호 확인</span><input type="password" inputmode="numeric" id="pwNew2" minlength="4" maxlength="30" required><em></em></label>
 <div class="admBtns"><button class="dark action" type="submit">변경 저장</button><button type="button" data-do="admin">돌아가기</button></div>
 <p class="adminMsg" id="pwMsg"></p>
 </form></div>`,
@@ -2633,11 +2558,13 @@ function adminPassword() {
     if (a.length < 4) return ($("#pwMsg").textContent = "4자 이상으로 정해 주세요.");
     if (a !== b) return ($("#pwMsg").textContent = "두 번 입력한 비밀번호가 다릅니다.");
     const res = await postJSON("/change-password", { currentPassword: adminPass, newPassword: a });
+    if (!adminOn()) return;
     if (res?.ok) {
       adminPass = a;
       rememberAdminPass(a);
-      adminPanel("비밀번호를 변경했습니다. 다음부터는 새 비밀번호로 들어오세요.");
-    } else {
+      if (e.target.isConnected) modal.close();
+      toast("비밀번호를 변경했습니다.");
+    } else if (e.target.isConnected) {
       $("#pwMsg").textContent = res?.error || "변경하지 못했습니다.";
     }
   };
@@ -2744,7 +2671,6 @@ function loadPlan(i) {
   state = sanitizeState(plan.state);
   state.overrides = prevOverrides;
   writeMaterials();
-  room = 0;
   mode = "survey";
   step = 5;
   presetFlash = "";
@@ -2765,7 +2691,6 @@ function applyPreset(key) {
   state.overrides = prevOverrides;
   state.materials = { ...(p.input.materials || {}) };
   writeMaterials();
-  room = 0;
   mode = "survey";
   step = 5;
   presetFlash = p.key;
@@ -2827,14 +2752,14 @@ document.addEventListener("input", (e) => {
     return;
   }
   const el = amountField(e.target);
-  if (!el) return;
+  if (!el || !adminOn() || mode !== "detail") return;
   setAmountOverride(el.dataset.amt, el.value);
   refreshTotals();
 });
 
 document.addEventListener("change", (e) => {
   const el = amountField(e.target);
-  if (!el) return;
+  if (!el || !adminOn() || mode !== "detail") return;
   setAmountOverride(el.dataset.amt, el.value);
   el.value = Math.round(groupAmount(el.dataset.amt));
   refreshTotals();
@@ -2844,6 +2769,7 @@ document.onclick = (e) => {
   const el = e.target.closest("[data-do]");
   if (!el) return;
   const action = el.dataset.do;
+  if (adminAction(action) && !adminOn()) return adminLogin();
   const n = +action.match(/-(\d+)$/)?.[1];
   /* ── 신기능: 추천 프리셋 · 플랜 비교함 ── */
   if (action.startsWith("preset-")) return applyPreset(action.slice(7));
@@ -2890,7 +2816,8 @@ document.onclick = (e) => {
   /* ── 관리자: 들어온 의뢰 내역 ── */
   if (action.startsWith("inq-filter-")) {
     inquiryFilter = action.slice("inq-filter-".length);
-    return adminInquiries();
+    $("#inbox").innerHTML = inboxHTML();
+    return draw();
   }
   if (action.startsWith("inq-sheet-")) return openInquirySheet(n);
   if (action.startsWith("inq-load-")) return loadInquiryState(n);
@@ -2924,10 +2851,7 @@ document.onclick = (e) => {
   if (action.startsWith("style-")) {
     edited();
     state.style = n;
-    room = 0;
-    render();
-    if (modal.open) closeModal();
-    return;
+    return render();
   }
   if (action.startsWith("schedule-")) {
     state.schedule = action.slice(9);
@@ -2945,6 +2869,7 @@ document.onclick = (e) => {
     state.processes = next;
     return render();
   }
+  if (action.startsWith("photo-")) return styleDetail(n);
   if (action.startsWith("work-")) {
     return workDetail(n);
   }
@@ -2996,13 +2921,10 @@ document.onclick = (e) => {
     state.region = action.slice(7) === "other" ? "other" : "busan";
     return render();
   }
-  if (action.startsWith("room-")) {
-    room = n;
-    return render();
-  }
   switch (action) {
     case "close":
       return modal.close();
+    case "start-survey":
     case "home":
       return goHome();
     case "mode-survey":
@@ -3012,11 +2934,9 @@ document.onclick = (e) => {
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     case "mode-detail":
-      closeModal();
-      mode = "detail";
-      pushView();
-      render();
-      return $("#calc")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    case "scroll-calc":
+    case "admin":
+      return adminEntry();
     case "sv-next": {
       restoredHint = "";
       step = Math.min(4, step + 1);
@@ -3041,7 +2961,6 @@ document.onclick = (e) => {
       state = freshState();
       state.overrides = prevOverrides;
       writeMaterials();
-      room = 0;
       mode = "survey";
       step = 1;
       presetFlash = "";
@@ -3050,24 +2969,10 @@ document.onclick = (e) => {
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     }
-    case "scroll-calc":
-      modal.close();
-      if (mode !== "detail") {
-        mode = "detail";
-        pushView();
-        render();
-      }
-      return $("#calc")?.scrollIntoView({ behavior: "smooth", block: "start" });
     case "scroll-cases":
-      modal.close();
-      if (!$("#cases")) {
-        mode = "detail";
-        pushView();
-        render();
-      }
-      return $("#cases")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    case "scroll-estimate":
-      return $("#estimate")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (modal.open) closeModal();
+      if (mode !== "survey") goHome();
+      return ($("#work") || $("#cases"))?.scrollIntoView({ behavior: "smooth", block: "start" });
     case "scope-full":
       edited();
       state.scope = "full";
@@ -3079,43 +2984,6 @@ document.onclick = (e) => {
       return render();
     case "menu":
       return menu();
-    case "zoom":
-      return show(
-        roomNames[room],
-        '<div style="overflow:hidden">' +
-          photo(room) +
-          "</div><p>" +
-          `${styles[state.style]} · ${metaLine(quoteData().meta)}` +
-          "</p>",
-        true,
-      );
-    case "rooms":
-      return show(
-        "공간별 보기",
-        '<div class="grid">' +
-          roomNames.map((r, j) => B("room-" + j, photo(j) + r)).join("") +
-          "</div>",
-        true,
-      );
-    case "gallery":
-      return show(
-        "스타일 갤러리",
-        '<div class="grid">' +
-          styles.map((s, j) => B("style-" + j, photo(0, j) + s)).join("") +
-          "</div>" +
-          '<p>마음에 드는 스타일을 누르면 계산기에 적용됩니다.</p>',
-        true,
-      );
-    case "compare": {
-      const others = styles.map((s, j) => ({ s, j })).filter((x) => x.j !== state.style);
-      return show(
-        "스타일 비교 (A/B)",
-        `<select id="compareStyle" aria-label="비교할 스타일">${others
-          .map((x) => '<option value="' + x.j + '">' + x.s + "</option>")
-          .join("")}</select><div class="grid compare" id="cGrid"></div>`,
-        true,
-      );
-    }
     case "consult":
       return consult();
     case "download":
@@ -3124,19 +2992,13 @@ document.onclick = (e) => {
       return download();
     case "admin-sheet":
       return adminOn() ? download() : adminLogin();
-    case "admin-inbox":
-      if (!adminOn()) return adminLogin();
-      return adminInquiries();
     case "inq-refresh":
       return adminInquiries();
     case "sheet-back":
       if (modal.open) closeModal();
       return restoreSheetState();
     case "admin-logout":
-      adminPass = "";
-      forgetAdminPass();
-      render();
-      return adminLogin("관리자 로그아웃했습니다. 상세 견적서는 다시 로그인해야 열립니다.");
+      return logout();
     case "print-quote":
       return window.print();
     case "save-png":
@@ -3147,10 +3009,7 @@ document.onclick = (e) => {
       state.overrides = {};
       writeOverrides();
       render();
-      if (modal.open) adminPanel("공정별 조정 금액을 모두 초기화했습니다.");
       return;
-    case "admin":
-      return adminPass ? adminPanel() : adminLogin();
     case "admin-pw":
       return adminPassword();
     case "profile":
@@ -3171,11 +3030,12 @@ document.addEventListener("keydown", (e) => {
 modal.addEventListener("close", () => {
   // 의뢰건 견적서를 닫으면 계산기 조건을 원래대로 되돌린다.
   if (sheetContext) restoreSheetState(true);
+  if (!modal.open) modal.replaceChildren();
   if (modal.dataset.noBack) {
     delete modal.dataset.noBack;
     return;
   }
-  if (restoring) return;
+  if (restoring || modal.open) return;
   if (history.state && history.state.d) {
     try {
       history.back();
@@ -3200,17 +3060,36 @@ window.addEventListener("popstate", (e) => {
 });
 
 /* ── 관리자 진입 동선 ─────────────────────────────────────────────
- * 주소창·북마크 어느 쪽으로 들어와도 바로 관리자 로그인(또는 설정) 창이 열립니다.
+ * 주소창·북마크에서 로그인 여부에 따라 로그인 창 또는 대시보드를 엽니다.
  *   · https://uncle-design.pages.dev/?admin=1
  *   · https://uncle-design.pages.dev/#admin
  *   · https://uncle-design.pages.dev/admin   (public/admin/index.html 이 #admin 으로 넘깁니다)
  * 상단 `관리자` 버튼과 휴대폰 메뉴의 `관리자 로그인` 버튼도 같은 곳으로 들어갑니다.
  */
-const adminRouteWanted = () =>
-  new URLSearchParams(location.search).get("admin") === "1" || /^#admin\b/i.test(location.hash);
+const adminRouteWanted = () => adminRoute(new URL(location.href));
+
+function logout() {
+  modal.replaceChildren();
+  adminPass = "";
+  forgetAdminPass();
+  inquiries = null;
+  inquiryFilter = "전체";
+  goHome();
+}
 
 function adminEntry() {
-  return adminOn() ? adminPanel() : adminLogin();
+  if (!adminOn()) return adminLogin();
+  const replace = modal.open || mode === "detail";
+  if (mode !== "detail") {
+    inquiries = null;
+    inboxFailed = false;
+  }
+  if (modal.open) closeModal();
+  mode = "detail";
+  if (replace) syncView();
+  else pushView();
+  render();
+  window.scrollTo(0, 0);
 }
 
 /** 주소에 남은 ?admin=1 · #admin 을 지워, 새로고침해도 같은 창이 또 뜨지 않게 합니다. */
@@ -3218,7 +3097,8 @@ function cleanAdminURL() {
   try {
     const u = new URL(location.href);
     u.searchParams.delete("admin");
-    if (/^#admin\b/i.test(u.hash)) u.hash = "";
+    if (u.searchParams.get("mode") === "detail") u.searchParams.delete("mode");
+    if (/^#(?:admin|detail)\b/i.test(u.hash)) u.hash = "";
     history.replaceState(
       viewSnapshot({ d: modal.open ? 1 : 0 }),
       "",
@@ -3233,8 +3113,10 @@ function cleanAdminURL() {
 async function checkRestoredAdmin() {
   if (!adminRestored || !adminPass) return;
   const res = await postJSON("/config", { password: adminPass, verify: true });
+  if (!adminRestored) return;
   if (res?.ok) {
     adminRestored = false;
+    render();
     return;
   }
   if (String(res?.error || "").includes("비밀번호")) {
@@ -3262,11 +3144,11 @@ async function init() {
   }
   syncView();
   render();
+  if (adminRestored) await checkRestoredAdmin();
   if (route) {
     cleanAdminURL();
     adminEntry();
   }
-  checkRestoredAdmin();
   // 하단 고정 바 높이는 글꼴·화면 폭에 따라 달라지므로 다시 재어 둡니다.
   window.addEventListener("resize", fitSnsBar);
   window.addEventListener("orientationchange", fitSnsBar);
@@ -3276,7 +3158,7 @@ async function init() {
     /* 글꼴 API 가 없는 환경은 그냥 넘어갑니다. */
   }
   const remote = await readRemoteConfig();
-  if (remote) {
+  if (remote && !sheetContext) {
     setConfig(remote);
     render();
   }
