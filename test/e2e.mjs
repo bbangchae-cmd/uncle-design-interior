@@ -299,17 +299,48 @@ async function suite(label, viewport) {
   check(`[${label}] 포함 공정 체크리스트 6행`, (await page.locator(".inclRow").count()) === 6);
   // 전체 올수리 예상 기간은 최소 5주
   check(`[${label}] 전체 올수리 최소 5주`, durMax >= 5, durText);
-  // 비교함은 총액 바로 아래(상단)에 있다
-  const planToolsTop = await page.evaluate(() => {
-    const p = document.querySelector(".planTools");
-    const t = document.querySelector("#tlPanel");
-    if (!p || !t) return null;
-    return { plan: p.getBoundingClientRect().top, timeline: t.getBoundingClientRect().top };
+  // 비교함은 결과 제목 오른쪽 끝(우측 상단)에 있다
+  const cmpPlace = await page.evaluate(() => {
+    const tools = document.querySelector(".svCmpTools");
+    const head = document.querySelector(".svHead");
+    const title = document.querySelector(".svResult .svTitle");
+    const saved = document.querySelector('.svResult [data-do="plan-save"]');
+    const open = document.querySelector('.svResult [data-do="plan-open"]');
+    const hero = document.querySelector(".svHero");
+    if (!tools || !head || !title || !saved || !open || !hero) return null;
+    const t = tools.getBoundingClientRect();
+    const h = head.getBoundingClientRect();
+    const ti = title.getBoundingClientRect();
+    return {
+      inHead: head.contains(tools),
+      topAligned: t.top <= ti.top + 28,
+      rightEdge: Math.round(h.right - t.right),
+      headWidth: Math.round(h.width),
+      aboveHero: t.bottom <= hero.getBoundingClientRect().top + 1,
+      overlap: !(t.left >= ti.right - 1 || t.bottom <= ti.top + 1 || t.top >= ti.bottom - 1),
+      savedW: Math.round(saved.getBoundingClientRect().width),
+      openW: Math.round(open.getBoundingClientRect().width),
+    };
   });
   check(
-    `[${label}] 비교함이 결과 화면 상단(일정 위)`,
-    !!planToolsTop && planToolsTop.plan < planToolsTop.timeline,
-    planToolsTop ? `plan ${Math.round(planToolsTop.plan)} / tl ${Math.round(planToolsTop.timeline)}` : "없음",
+    `[${label}] 비교함 버튼이 결과 제목 오른쪽 끝`,
+    !!cmpPlace && cmpPlace.inHead && cmpPlace.topAligned && cmpPlace.aboveHero && cmpPlace.rightEdge <= 6,
+    cmpPlace ? `오른쪽 여백 ${cmpPlace.rightEdge} / 상단 ${cmpPlace.topAligned} / 우측정렬 ${cmpPlace.rightEdge <= 6}` : "없음",
+  );
+  check(`[${label}] 제목과 비교함 버튼 겹침 없음`, !!cmpPlace && !cmpPlace.overlap);
+  check(
+    `[${label}] 비교함 버튼 컴팩트(폭 150px 이하)`,
+    !!cmpPlace && cmpPlace.savedW <= 150 && cmpPlace.openW <= 150,
+    cmpPlace ? `담기 ${cmpPlace.savedW}px / 열기 ${cmpPlace.openW}px` : "없음",
+  );
+  check(
+    `[${label}] 중앙 비교함 행·칩 목록 제거됨`,
+    (await page.locator(".planTools, .planChips, .planChip").count()) === 0,
+  );
+  check(
+    `[${label}] 새 접속 비교함 0/3`,
+    /0\/3/.test(await page.locator('.svResult [data-do="plan-open"]').innerText()),
+    (await page.locator('.svResult [data-do="plan-open"]').innerText()).replace(/\s+/g, " "),
   );
 
   /* ── 6. 인기 자재 ── */
@@ -469,7 +500,7 @@ async function suite(label, viewport) {
     const small = await page.evaluate(() => {
       const out = [];
       document
-        .querySelectorAll("header button, .countBtn, .quick button, .svQuick button, dialog .close, .planTools button, .svNext")
+        .querySelectorAll("header button, .countBtn, .quick button, .svQuick button, dialog .close, .svCmpTools button, .svNext")
         .forEach((el) => {
           const r = el.getBoundingClientRect();
           if (!r.width) return;
@@ -600,7 +631,7 @@ async function suite(label, viewport) {
     await page.waitForTimeout(3000);
     const cards = await page.locator(".inqCard").count();
     check(`[${label}] 의뢰 내역 카드`, cards >= 4, String(cards));
-    check(`[${label}] 샘플 의뢰 4건`, (await page.locator(".inqCard.sample").count()) === 4);
+    check(`[${label}] 샘플 의뢰 4건`, (await page.locator(".inqCard.inqSample").count()) === 4);
     const firstCard = (await page.locator(".inqCard").first().innerText()).replace(/\n/g, " ");
     check(
       `[${label}] 의뢰 카드에 누가·언제·조건·총액`,

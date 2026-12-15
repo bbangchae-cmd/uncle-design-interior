@@ -1214,8 +1214,7 @@ main.surveyMain{display:block;max-width:1140px;margin:1.3vw auto;padding:0 .4vw}
 
 /* 설문 결과 */
 .svResult .svHead{align-items:flex-start}
-.svResult .svHead>div:first-child{flex:1 1 320px}
-.svKicker{display:block;font-size:.78em;font-weight:850;color:#4b5563;letter-spacing:.02em;margin-bottom:.25em}
+.svResult .svHead>div:first-child{flex:1 1 auto;min-width:0}.svKicker{display:block;font-size:.78em;font-weight:850;color:#4b5563;letter-spacing:.02em;margin-bottom:.25em}
 .svStepBadge{flex:none;background:#f1f5f9;color:#1e293b;border-radius:99px;padding:.45em 1.05em;font-weight:850;font-size:.84em}
 .svChips{display:flex;flex-wrap:wrap;gap:6px;margin:.1em 0 1em}
 .svChips span{background:#f1f5f9;border:1px solid #e8e8f0;color:#374151;border-radius:99px;padding:.35em .8em;font-size:.82em;font-weight:700;line-height:1.4}
@@ -1405,12 +1404,20 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 .presetCard:hover{border-color:#b9b7d4}
 .presetCard.on{border-color:#3730a3;background:#f5f3ff;box-shadow:0 0 0 1px #3730a3 inset}
 
-/* 플랜 비교함 */
-.planTools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
-.planTools>button{flex:1 1 160px;display:inline-flex;align-items:center;justify-content:center;gap:.4em;font-size:.84em;font-weight:800;padding:.7em .9em;border-radius:11px;min-height:44px}
-.planSave{border:1.5px solid #c7c0ee;color:#3730a3;background:#fff}
-.planSave.on{border-color:#41603a;background:#eef5e9;color:#2f5727}
-.planOpen{border:1px solid #e2e8f0;color:#374151;background:#f8fafc}
+/* 플랜 비교함 — 결과 제목 오른쪽 끝(제목 위 킬러 줄 우측)의 작은 버튼 2개 */
+.svResult .svHead{display:block}
+.svHeadTop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;min-width:0}
+.svHeadTop .svKicker{margin-bottom:0;white-space:nowrap}
+.svCmpTools{flex:none;display:flex;align-items:center;gap:6px;margin-left:auto}
+.svCmpTools>button{display:inline-flex;align-items:center;justify-content:center;gap:.35em;font-size:.8em;font-weight:800;padding:.5em .7em;border-radius:10px;min-height:38px;white-space:nowrap;letter-spacing:-.02em}
+.svCmpTools svg{width:1em;height:1em;flex:none}
+.cmpSave{border:1.5px solid #c7c0ee;color:#3730a3;background:#fff}
+.cmpSave:hover{background:#f7f5ff}
+.cmpSave.on{border-color:#41603a;background:#eef5e9;color:#2f5727}
+.cmpOpen{border:1px solid #e2e8f0;color:#374151;background:#f8fafc}
+.cmpOpen:hover{background:#f1f5f9}
+.cmpOpen b{display:inline;width:auto;height:auto;background:none;border-radius:0;place-items:initial;color:#111827;font-size:inherit;margin:0;font-weight:850;font-variant-numeric:tabular-nums}
+.estCard .svCmpTools{justify-content:flex-end;margin-top:8px}
 .cmpDialog{width:min(1080px,96vw);padding:22px}
 .cmpLead{margin:0 0 12px;font-size:.84em;color:#374151;line-height:1.5}
 .cmpGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
@@ -1432,7 +1439,7 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 .cmpBtns button{width:100%;font-size:.82em;font-weight:800;padding:.7em;border-radius:10px;min-height:42px}
 .cmpEmpty{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:18px 8px;color:#4b5563}
 .cmpEmpty svg{width:2em;height:2em;color:#9aa9c6}
-.cmpEmpty p{font-size:.88em;line-height:1.55;margin:0}
+.cmpEmpty p{font-size:.88em;line-height:1.55;margin:0;word-break:keep-all}
 
 /* 예상 공정 일정 */
 .tlList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
@@ -1468,8 +1475,8 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
   .presetCard{padding:10px;min-height:70px}
   .presetCard strong{font-size:12.5px}
   .presetCard small{font-size:10.5px}
-  .planTools{gap:6px;margin-bottom:12px}
-  .planTools>button{font-size:12px;min-height:44px;padding:.6em .4em;flex:1 1 calc(50% - 3px)}
+  .svCmpTools{gap:4px}
+  .svCmpTools>button{font-size:11.5px;min-height:40px;padding:.4em .55em;border-radius:9px}
   .cmpDialog{width:96vw;padding:14px}
   .cmpGrid{grid-template-columns:1fr}
   .cmpCard{padding:11px}
@@ -1529,11 +1536,6 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
   .contact a{min-height:40px}
 }
 
-/* 데스크톱에서는 비교함 버튼이 화면 폭만큼 늘어나지 않게 */
-@media (min-width: 741px) {
-  .planTools{justify-content:flex-start}
-  .planTools button{flex:0 1 auto;min-width:200px}
-}
 /* 결과 화면 하단 고정 상담 버튼 터치 크기 */
 @media (max-width: 719px) {
   .svSticky .dark{min-height:46px;padding:.75em 1.1em}
@@ -1549,16 +1551,6 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
    간편 견적 의뢰 폼 · 관리자 들어온 의뢰 내역 · 비교함 상단
    ══════════════════════════════════════════════════════════════════ */
 
-/* ── 결과 화면 상단 비교함 ── */
-.planTools.hasItems{align-items:stretch}
-.planTools{min-width:0;max-width:100%}
-.planChips{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 100%;min-width:0;max-width:100%}
-.planChip{display:inline-flex;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;min-width:0;max-width:100%}
-.planChipOpen{display:inline-flex;align-items:center;gap:.45em;border:0;background:transparent;padding:.55em .6em;font-size:.8em;font-weight:750;color:#374151;min-height:40px;cursor:pointer;flex:1 1 auto;min-width:0;white-space:normal;word-break:keep-all;text-align:left}
-.planChipOpen b{font-weight:850;color:#111827;font-variant-numeric:tabular-nums}
-.planChipX{display:inline-flex;align-items:center;justify-content:center;border:0;border-left:1px solid #eef2f7;background:transparent;color:#9ca3af;width:40px;min-width:40px;min-height:40px;cursor:pointer}
-.planChipX:hover{background:#fee2e2;color:#b91c1c}
-.planChipX svg{width:14px;height:14px}
 
 /* ── 손님: 견적 의뢰 폼 ── */
 .consultDivider{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:#9ca3af;font-size:.78em;font-weight:750}
@@ -1600,7 +1592,6 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
 .inqTab.on{background:#1f2937;border-color:#1f2937;color:#fff}
 .inqGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:10px;margin-bottom:12px;width:100%}
 .inqCard{border:1px solid #e5e7eb;border-radius:13px;padding:12px;background:#fff}
-.planChipOpen b{display:inline;width:auto;height:auto;background:none;border-radius:0;color:#111827;font-size:inherit;margin:0 0 0 .1em;font-weight:850;font-variant-numeric:tabular-nums}
 .inqField>span em{display:inline;width:auto;height:auto;background:none;border-radius:0;color:#9ca3af;font-size:.95em;font-weight:600;margin:0 0 0 .25em;place-items:initial}
 .inqForm{text-align:left}
 .inqField{text-align:left}
@@ -1660,6 +1651,4 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
   .inqBtns button.inqDel{margin-left:0;flex:1 1 100%}
   .inqSheetBar{flex-wrap:wrap}
   .inqSheetBack{margin-left:0;width:100%;justify-content:center}
-  .planChips{flex:1 1 100%}
-  .planChipOpen{font-size:11.5px}
 }

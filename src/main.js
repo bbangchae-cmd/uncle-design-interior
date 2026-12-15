@@ -36,6 +36,7 @@ import {
   Inbox,
   Send,
   Phone,
+  Plus,
 } from "lucide";
 import {
   buildings,
@@ -93,6 +94,7 @@ const icons = {
   Inbox,
   Send,
   Phone,
+  Plus,
 };
 const draw = () => createIcons({ icons });
 const $ = (s) => document.querySelector(s);
@@ -649,7 +651,10 @@ if (savedView) {
 /* ------------------------------------------------ 플랜 비교함 (최대 3개)
  * 조건만 저장하고 금액은 열 때마다 지금 단가로 다시 계산합니다.
  */
-const COMPARE_KEY = "uncle-quote-compare";
+// 2026-12-15: 비교함을 결과 화면 우측 상단으로 옮기면서 저장 키를 v2로 올렸습니다.
+// 예전 화면에서 시험 삼아 담아 둔 항목이 손님 첫 화면에 그대로 뜨지 않도록 옛 키는 지웁니다.
+const COMPARE_KEY = "uncle-quote-compare-v2";
+const COMPARE_LEGACY_KEY = "uncle-quote-compare";
 const COMPARE_MAX = 3;
 const planSignature = (s = state) =>
   JSON.stringify({
@@ -684,6 +689,11 @@ const planState = (s = state) => ({
   preset: s.preset || "",
 });
 function readCompare() {
+  try {
+    localStorage.removeItem(COMPARE_LEGACY_KEY);
+  } catch {
+    /* 저장소를 못 쓰면 넘어갑니다. */
+  }
   try {
     const list = JSON.parse(localStorage.getItem(COMPARE_KEY) || "[]");
     return Array.isArray(list) ? list.filter((p) => p && p.state).slice(0, COMPARE_MAX) : [];
@@ -1224,7 +1234,8 @@ function svResultHTML() {
       : []),
   ];
   return `<section class="survey svResult" id="survey">
-<div class="svHead"><div><div class="svKicker">간편 설문 결과</div><h2 class="svTitle">${m.building} ${m.area}평, 예상 견적이 나왔습니다</h2></div></div>
+<div class="svHead"><div class="svHeadTop"><div class="svKicker">간편 설문 결과</div>
+${planToolsHTML()}</div><h2 class="svTitle">${m.building} ${m.area}평, 예상 견적이 나왔습니다</h2></div>
 ${svChipsHTML(m)}
 ${picked.length ? `<p class="svExtras">추가 선택 · ${picked.map(esc).join(" / ")}</p>` : ""}
 ${presetResultHTML()}
@@ -1233,7 +1244,6 @@ ${presetResultHTML()}
 ${badgeHTML(q)}
 </div>
 <div class="svCtas">${B("consult", "무료 방문 실측 상담 신청", "headset", "dark action")}${adminOn() ? B("mode-detail", "공정별로 자세히 보기", "sliders-horizontal", "action") : ""}</div>
-${planToolsHTML()}
 ${adminOn() ? adminBreakdownHTML(q) : ""}
 <div class="svStack">
 <div class="svPanel svPanelWide"><h3>${I("list-checks")}포함 공정 &amp; 주요 적용 자재</h3>
@@ -1256,21 +1266,13 @@ function presetResultHTML() {
   return `<div class="svBanner preset">${I("sparkles")}<div class="svBannerText"><strong>${p.label} 프리셋 적용</strong><span>${p.note} · 1~4단계에서 바꿀 수 있어요</span></div><button type="button" class="svBannerBtn" data-do="sv-edit">조건 바꾸기</button></div>`;
 }
 
-/** 비교함 담기 / 비교함 열기 — 총액 바로 아래에서 조건을 바로 담고 비교합니다. */
+/** 비교함 담기 / 비교함 열기 — 결과 제목 오른쪽 끝에 작게 두고, 담긴 플랜은 버튼을 눌러 연 비교함에서 봅니다. */
 function planToolsHTML() {
   const sig = planSignature();
   const saved = compare.some((p) => p.sig === sig);
-  const chips = compare.length
-    ? `<div class="planChips">${compare
-        .map(
-          (p, i) => `<span class="planChip"><button type="button" class="planChipOpen" data-do="plan-view-${i}" aria-label="${esc(p.label)} 비교함에서 보기">${esc(p.label)}<b>${won(planTotal(p))}</b></button><button type="button" class="planChipX" data-do="plan-remove-${i}" aria-label="${esc(p.label)} 빼기">${I("x")}</button></span>`,
-        )
-        .join("")}</div>`
-    : "";
-  return `<div class="planTools${compare.length ? " hasItems" : ""}">
-<button type="button" class="planSave${saved ? " on" : ""}" data-do="plan-save">${I(saved ? "check" : "sparkles")}${saved ? "비교함에 담았어요" : "비교함에 담기"}</button>
-<button type="button" class="planOpen" data-do="plan-open">${I("columns-2")}비교함 ${compare.length}/${COMPARE_MAX}</button>
-${chips}
+  return `<div class="svCmpTools">
+<button type="button" class="cmpSave${saved ? " on" : ""}" data-do="plan-save" aria-label="${saved ? "이 조건을 비교함에 담았습니다" : "이 조건을 비교함에 담기"}">${I(saved ? "check" : "plus")}${saved ? "담았어요" : "비교 담기"}</button>
+<button type="button" class="cmpOpen" data-do="plan-open" aria-label="플랜 비교함 ${compare.length}/${COMPARE_MAX} 열기">${I("columns-2")}비교함 <b>${compare.length}/${COMPARE_MAX}</b></button>
 </div>`;
 }
 
@@ -2565,7 +2567,7 @@ function applyPreset(key) {
 
 function compareHTML() {
   if (!compare.length)
-    return `<div class="cmpEmpty">${I("columns-2")}<p>아직 담은 플랜이 없습니다. 결과 화면에서 <b class="plain">이 조건 비교함에 담기</b>를 누르면 최대 ${COMPARE_MAX}개까지 나란히 비교할 수 있습니다.</p></div>`;
+    return `<div class="cmpEmpty">${I("columns-2")}<p>아직 담은 플랜이 없습니다. 결과 화면 오른쪽 위 <b class="plain">비교 담기</b>를 누르면 지금 조건이 여기에 담기고, 최대 ${COMPARE_MAX}개까지 나란히 비교할 수 있습니다.</p></div>`;
   const plans = compare.map((p) => ({ p, q: quote({ ...p.state, overrides: {} }) }));
   const min = Math.min(...plans.map((x) => x.q.total));
   return `<p class="cmpLead">총액·공사기간·옵션을 나란히 비교합니다. 금액은 지금 단가로 다시 계산했고, VAT 별도입니다.</p>
