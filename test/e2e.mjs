@@ -43,8 +43,8 @@ const server = http.createServer(async (req, res) => {
 const live = process.env.BASE_URL || "";
 let base = live;
 if (!base) {
-  await new Promise((r) => server.listen(4190, r));
-  base = "http://127.0.0.1:4190/";
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}/`;
 }
 console.log("BASE =", base);
 
@@ -61,12 +61,12 @@ const browser = await chromium.launch({
 });
 
 // 로컬 테스트는 실제 Worker 핸들러를 격리된 KV로 실행해 운영 의뢰·설정을 건드리지 않습니다.
-async function localWorker(ctx) {
-  const kv = new Map();
-  const env = { UNCLE_CONFIG: { get: (key) => kv.get(key), put: (key, value) => kv.set(key, value) } };
+async function localWorker(ctx, kv = new Map(), onOverride = () => {}) {
+  const env = { UNCLE_CONFIG: { get: (key) => kv.get(key), put: (key, value) => kv.set(key, value), delete: (key) => kv.delete(key) } };
   const dispatch = (url, init) => worker.fetch(new Request(url, init), env);
   await ctx.route(WORKER + "/**", async (route) => {
     const req = route.request();
+    if (new URL(req.url()).pathname === "/api/overrides") onOverride(req.method());
     const response = await dispatch(req.url(), {
       method: req.method(), headers: req.headers(), body: req.postDataBuffer(),
     });
@@ -77,6 +77,133 @@ async function localWorker(ctx) {
   });
   return dispatch;
 }
+
+const sharedKV = new Map();
+async function syncSuite() {
+  const devices = [];
+  const device = async () => {
+    const ctx = await browser.newContext();
+    devices.push(ctx);
+    const calls = [];
+    await localWorker(ctx, sharedKV, (method) => calls.push(method));
+    const page = await ctx.newPage();
+    await page.goto(base, { waitUntil: "networkidle" });
+    check("고객 화면 조정 API 요청 없음", calls.length === 0 && !(await page.locator("[data-site-check]").count()));
+    await page.goto(base + "?admin=1");
+    await page.fill("#adminPw", ADMIN_PW);
+    await page.click("#adminLoginForm button[type=submit]");
+    await page.waitForSelector(".dashboard #adjustments");
+    return { page, calls };
+  };
+  const field = (p) => p.locator("[data-amt]").first();
+  const amount = async (p) => Number(await field(p).inputValue());
+  const total = async (p) => wonToNum(await p.locator(".adminTotal [data-total]").innerText());
+  const toggle = (p) => p.locator("#adjustments [data-site-check]").first();
+  const reload = async (p) => {
+    await p.goto(base + "?admin=1", { waitUntil: "networkidle" });
+    await p.waitForSelector(".dashboard #adjustments");
+  };
+  const blue = async (row) => row.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return style.backgroundColor === "rgb(239, 246, 255)" && style.color === "rgb(29, 78, 216)" &&
+      el.innerText.includes("현장 확인 후");
+  });
+  try {
+    const { page: a, calls } = await device();
+    const before = await total(a);
+    const value = await amount(a) + 1000000;
+    await field(a).fill(String(value - 1));
+    await field(a).fill(String(value));
+    check("A 조정 총액", await total(a) === before + 1000000);
+    await a.waitForTimeout(1100);
+    check("연속 입력 PUT 한 번", calls.filter((m) => m === "PUT").length === 1);
+    const { page: b, calls: bCalls } = await device();
+    check("A → B 금액 및 합계", await amount(b) === value && await total(b) === await total(a));
+    await field(b).fill(String(value + 1000000));
+    await b.waitForTimeout(1100);
+    await reload(a);
+    check("B → A 금액 및 합계", await amount(a) === value + 1000000 && await total(a) === await total(b));
+    await toggle(a).check();
+    const row = a.locator(".admAmtRow").first();
+    check("현장 확인 색상·금액 제외", await blue(row) && await total(a) === before + 1000000 - value &&
+      (await a.locator("#adjustments").innerText()).includes("현장 확인 1개 공정 별도"));
+    await a.click('[data-do="admin-sheet"]');
+    const sheet = a.locator("#quote-sheet");
+    const sheetToggle = sheet.locator("[data-site-check]").first();
+    const sheetRow = sheet.locator("tr.siteChecked").first();
+    check("견적서 현장 확인 공유", await sheetToggle.isChecked() && await blue(sheetRow));
+    await a.emulateMedia({ media: "print" });
+    check("인쇄 현장 확인 색상·문구", await blue(sheetRow) &&
+      (await sheet.innerText()).includes("현장 확인 1개 공정 별도"));
+    await a.emulateMedia({ media: "screen" });
+    await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    a.once("dialog", (dialog) => dialog.accept());
+    await a.click('[data-do="copy-quote"]');
+    const summary = await a.evaluate(() => navigator.clipboard.readText());
+    check("카톡 복사 현장 확인", summary.includes("🟦") && summary.includes("현장 확인 후") &&
+      summary.includes("현장 확인 1개 공정 별도"));
+    const download = a.waitForEvent("download");
+    await a.click('[data-do="save-png"]');
+    check("체크 포함 PNG 저장", (await download).suggestedFilename().endsWith(".png"));
+    await a.waitForTimeout(1100);
+    await reload(b);
+    check("체크 A → B", await toggle(b).isChecked() && await total(b) === await total(a));
+    await sheetToggle.uncheck();
+    check("견적서 해제 시 조정값 복구", !(await toggle(a).isChecked()) && await amount(a) === value + 1000000);
+    await a.keyboard.press("Escape");
+    await a.click('[data-do="amt-reset"]');
+    await a.waitForTimeout(800);
+    const stored = () => JSON.parse(sharedKV.get("amount_overrides") || "{}");
+    const reset = stored();
+    check("초기화 DELETE 후 예약 PUT 없음", calls.at(-1) === "DELETE" && !!reset.updatedAt &&
+      Object.keys(reset.overrides).length === 0 && reset.siteChecks.length === 0);
+    const cache = (p) => p.evaluate(() => ({
+      overrides: JSON.parse(localStorage.getItem("uncle-quote-amount-overrides")),
+      siteChecks: JSON.parse(localStorage.getItem("uncle-quote-site-checks")),
+    }));
+    const stale = await cache(b);
+    check("B에 옛 금액과 체크가 남아 있음", stale.overrides.demolition === value + 1000000 &&
+      stale.siteChecks.includes("demolition"));
+    const start = bCalls.length;
+    await reload(b);
+    await reload(a);
+    check("B 재로그인 후 서버 초기화 유지", bCalls.slice(start).join() === "GET" &&
+      JSON.stringify(stored()) === JSON.stringify(reset));
+    for (const [name, page] of [["A", a], ["B", b]]) {
+      const local = await cache(page);
+      check(name + " 초기화 후 캐시·화면 원복", !Object.keys(local.overrides).length &&
+        !local.siteChecks.length && !(await toggle(page).isChecked()) && await total(page) === before &&
+        await page.locator("[data-adj-count]").innerText() === "조정 없음");
+    }
+    await toggle(a).check();
+    check("현장 확인만 표시", await a.locator("[data-adj-count]").innerText() === "현장 확인 1개 공정");
+    await field(a).fill(String(value));
+    check("조정과 현장 확인 함께 표시", await a.locator("[data-adj-count]").innerText() ===
+      "1개 공정 조정 · 현장 확인 1개");
+    await a.click('[data-do="amt-reset"]');
+    await a.waitForTimeout(800);
+
+    // 별도 시나리오: 한 번도 저장되지 않은 KV와 기존 로컬 캐시
+    sharedKV.delete("amount_overrides");
+    await b.evaluate((old) => {
+      localStorage.setItem("uncle-quote-amount-overrides", JSON.stringify(old.overrides));
+      localStorage.setItem("uncle-quote-site-checks", JSON.stringify(old.siteChecks));
+    }, stale);
+    await reload(b);
+    check("기존 로컬 금액과 체크 이전", stored().overrides?.demolition === value + 1000000 &&
+      stored().siteChecks?.includes("demolition"));
+    await b.route(WORKER + "/api/overrides", (route) => route.abort(), { times: 1 });
+    await toggle(b).uncheck();
+    await b.waitForTimeout(850);
+    check("저장 실패 후 로컬 유지", !(await toggle(b).isChecked()) && stored().siteChecks.length === 1);
+    await field(b).fill(String(value));
+    await b.waitForTimeout(850);
+    check("다음 편집으로 전체 재시도", stored().overrides.demolition === value && stored().siteChecks.length === 0);
+  } finally {
+    for (const ctx of devices) await ctx.close();
+  }
+}
+if (!live) await syncSuite();
 
 async function suite(label, viewport) {
   const mobile = viewport.width < 500;
@@ -965,7 +1092,7 @@ async function suite(label, viewport) {
   if (adminPanelOpen) {
     check(`[${label}] 관리자 단가 3등급`, (await page.locator('[data-k^="grade-"]').count()) === 3);
     check(`[${label}] 단가 기본값 그대로(200)`, (await page.inputValue('[data-k="grade-표준형"]')) === "200");
-    // 공정 금액 직접 조정 → 새로고침 후에도 유지 → 초기화 (localStorage에만 저장, KV 단가는 건드리지 않음)
+    // 공정 금액 직접 조정 → 새로고침 후에도 유지 → 초기화 (localStorage 캐시 유지, KV 단가는 건드리지 않음)
     const panel = page.locator(".dashboard");
     const fields = panel.locator("[data-amt]");
     const boxes = await fields.evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()));

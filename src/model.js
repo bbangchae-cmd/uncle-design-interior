@@ -1745,6 +1745,13 @@ export function quote(input = {}) {
     group.active = true;
   });
 
+  const checks = new Set(Array.isArray(input.siteChecks) ? input.siteChecks : []);
+  const siteCheckGroups = groups.filter((g) => checks.has(g.key));
+  for (const group of siteCheckGroups) {
+    group.siteCheck = true;
+    group.active = true;
+    group.amount = 0;
+  }
   const subtotal = groups.reduce((sum, g) => sum + g.amount, 0);
   const extraRows = extras
     .filter((e) => has(e.key))
@@ -1842,6 +1849,8 @@ export function quote(input = {}) {
 
   return {
     groups,
+    siteCheckGroups,
+    siteCheckCount: siteCheckGroups.length,
     materials: materialRows,
     materialsDelta: appliedDelta,
     activeGroups: groups.filter((g) => g.active),
