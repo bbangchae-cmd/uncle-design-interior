@@ -257,7 +257,8 @@ function sanitizeState(raw) {
     variants,
     processes: arr(
       s.processes,
-      ["wallpaper", "flooring", "kitchen", "bath", "tile", "film", "electric", "door"],
+      // 프런트엔드(model.js processes)의 8개 공정 + 예전 저장값 호환용 "kitchen"
+      ["wallpaper", "flooring", "furniture", "bath", "tile", "film", "electric", "door", "kitchen"],
       10,
     ),
     materials,

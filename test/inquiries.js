@@ -176,7 +176,16 @@ test("손님이 보낸 조건은 허용 범위로 정리되어 저장된다", as
     method: "POST",
     body: {
       ...sample,
-      state: { ...sample.state, area: 999, grade: "몰라", extras: ["aircon", "hack"], counts: { aircon: 99 } },
+      state: {
+        ...sample.state,
+        area: 999,
+        grade: "몰라",
+        extras: ["aircon", "hack"],
+        counts: { aircon: 99 },
+        scope: "partial",
+        processes: ["furniture", "wallpaper", "hack"],
+        variants: { sash: "premium", door: "sliding" },
+      },
     },
   });
   const list = (await bodyOf(await call(e, "/api/inquiries", { pass: "0000" }))).inquiries;
@@ -186,4 +195,8 @@ test("손님이 보낸 조건은 허용 범위로 정리되어 저장된다", as
   assert.deepEqual(mine.state.extras, ["aircon", "fan", "wardrobe"].filter((k) => k === "aircon"));
   assert.equal(mine.state.counts.aircon, undefined); // 범위를 벗어난 대수는 저장하지 않음(고객 화면에서 기본값 사용)
   assert.equal(mine.total, 59_783_500);
+  // 부분 시공에서 고른 공정은 프런트(주방·가구=furniture)와 같은 키로 저장된다
+  assert.deepEqual(mine.state.processes, ["furniture", "wallpaper"]);
+  // 창호·중문 종류도 정해진 값만 저장된다
+  assert.deepEqual(mine.state.variants, { sash: "premium", door: "sliding" });
 });

@@ -1610,7 +1610,7 @@ function download() {
     : "";
   const body = `${banner}<div class="qs-actions">${B("print-quote", "PDF 저장 / 인쇄", "file-text", "dark action")}${B("save-png", "견적서 이미지(PNG) 저장", "image", "action")}${B("copy-quote", "카톡 공유용 텍스트 복사", "", "wide")}</div>
 ${sheetHTML(q)}`;
-  show(sheetContext ? `상세 견적서 · 의뢰건 ${sheetContext.name}` : "상세 견적서", body, true, "sheetDialog");
+  show(sheetContext ? `상세 견적서 · 의뢰건 ${esc(sheetContext.name)}` : "상세 견적서", body, true, "sheetDialog");
 }
 
 function saveQuotePng() {
