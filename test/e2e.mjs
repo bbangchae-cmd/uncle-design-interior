@@ -7,7 +7,10 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-const ROOT = "/workspace/uncle-design-interior/dist";
+import { existsSync } from "node:fs";
+import worker from "../worker/worker.js";
+
+const ROOT = path.resolve(import.meta.dirname, "../dist");
 const WORKER = "https://uncle-design-ai.bbangchae.workers.dev";
 const ADMIN_PW = "0000";
 const MIME = {
@@ -40,8 +43,8 @@ const server = http.createServer(async (req, res) => {
 const live = process.env.BASE_URL || "";
 let base = live;
 if (!base) {
-  await new Promise((r) => server.listen(4190, r));
-  base = "http://127.0.0.1:4190/";
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}/`;
 }
 console.log("BASE =", base);
 
@@ -52,7 +55,28 @@ const check = (name, ok, extra = "") => {
 };
 const wonToNum = (s) => Number(String(s).replace(/[^\d]/g, "")) || 0;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  executablePath: !existsSync(chromium.executablePath()) && existsSync("/usr/bin/chromium")
+    ? "/usr/bin/chromium" : undefined,
+});
+
+// 로컬 테스트는 실제 Worker 핸들러를 격리된 KV로 실행해 운영 의뢰·설정을 건드리지 않습니다.
+async function localWorker(ctx) {
+  const kv = new Map();
+  const env = { UNCLE_CONFIG: { get: (key) => kv.get(key), put: (key, value) => kv.set(key, value) } };
+  const dispatch = (url, init) => worker.fetch(new Request(url, init), env);
+  await ctx.route(WORKER + "/**", async (route) => {
+    const req = route.request();
+    const response = await dispatch(req.url(), {
+      method: req.method(), headers: req.headers(), body: req.postDataBuffer(),
+    });
+    await route.fulfill({
+      status: response.status, headers: Object.fromEntries(response.headers),
+      body: Buffer.from(await response.arrayBuffer()),
+    });
+  });
+  return dispatch;
+}
 
 async function suite(label, viewport) {
   const mobile = viewport.width < 500;
@@ -62,6 +86,7 @@ async function suite(label, viewport) {
     isMobile: mobile,
     hasTouch: mobile,
   });
+  const dispatch = live ? null : await localWorker(ctx);
   const page = await ctx.newPage();
   const errors = [];
   const bad = [];
@@ -112,6 +137,11 @@ async function suite(label, viewport) {
   check(`[${label}] 첫 화면에 금액 미노출`, (await page.locator("[data-total]").count()) === 0);
   check(`[${label}] 상담 사례 섹션 노출`, (await page.locator("#cases").count()) === 1);
 
+  const labels = await page.locator(".svBody .svLabel").allTextContents();
+  check(`[${label}] 지역 → 주거 형태 → 프리셋, 일정 없음`,
+    labels[0] === "시공 지역" && labels[1] === "주거 형태" &&
+    labels[2].startsWith("추천 프리셋") && !(await page.locator(".miniCal").count()));
+
   /* ── 2. 프리셋 ── */
   await page.click('[data-do="preset-family"]');
   await page.waitForTimeout(400);
@@ -128,14 +158,27 @@ async function suite(label, viewport) {
   );
   await noHScroll("프리셋 결과");
 
+  const noPreset = async (path) => {
+    await page.waitForSelector(".presetCard");
+    check(`[${label}] ${path} 프리셋 강조 해제`, !(await page.locator(".presetCard.on").count()));
+  };
+  await page.goBack();
+  await noPreset("뒤로가기");
+  await page.click('[data-do="preset-family"]');
+
   /* ── 3. 조건 바꾸기 → 1단계 → 4단계 ── */
   await page.click('[data-do="sv-edit"]');
   await page.waitForTimeout(300);
   check(`[${label}] 조건 바꾸기 → 1단계`, /어디에 있는/.test(await page.locator(".svTitle").first().innerText()));
+  await noPreset("조건 바꾸기");
+  await next();
+  await page.click('[data-do="sv-prev"]');
+  await noPreset("이전");
   await next();
   check(`[${label}] 2단계 진입`, /평수/.test(await page.locator(".svTitle").first().innerText()));
   await noHScroll("2단계");
   const areaBefore = await page.locator("#svAreaOut").innerText();
+  check(`[${label}] 프리셋 조건 유지`, areaBefore.includes("34평"));
   await page.click('[data-do="area-39"]');
   await page.waitForTimeout(200);
   const areaAfter = await page.locator("#svAreaOut").innerText();
@@ -166,6 +209,34 @@ async function suite(label, viewport) {
   );
   await next();
   check(`[${label}] 4단계 진입`, /추가로 챙길/.test(await page.locator(".svTitle").first().innerText()));
+  const cal = page.locator(".svBody > :last-child .miniCal");
+  check(`[${label}] 4단계 마지막 달력과 오늘 표시`, await cal.locator('[aria-current="date"]').isVisible());
+  check(`[${label}] 오늘 이전 비활성화`, await cal.locator(".calGrid button").evaluateAll((days) => {
+    const today = days.findIndex((d) => d.hasAttribute("aria-current"));
+    return today >= 0 && days.every((d, i) => d.disabled === (i < today));
+  }));
+  const cell = await cal.locator(".calGrid button").first().boundingBox();
+  check(`[${label}] 달력 터치 영역`, cell.width >= 40 && cell.height >= 40);
+  const month = await cal.locator("strong").innerText();
+  await cal.locator('[data-do="month-next"]').click();
+  check(`[${label}] 다음 달 이동`, month !== await cal.locator("strong").innerText());
+  await cal.locator('[data-do="month-prev"]').click();
+  check(`[${label}] 이전 달 이동`, month === await cal.locator("strong").innerText());
+  await cal.locator('[data-do="month-next"]').click();
+  const day = cal.locator('.calGrid button').nth(14);
+  const date = await day.getAttribute("aria-label");
+  await day.click();
+  const [year, m] = date.split("-").map(Number);
+  const expected = `${year}년 ${m}월 중순 (${m}/15 시작)`;
+  check(`[${label}] 시작일과 완공 예상`, (await cal.innerText()).includes(expected) &&
+    (await cal.innerText()).includes("완공 예상 (약 6~7주)"));
+  await page.reload({ waitUntil: "networkidle" });
+  const chosen = cal.locator('.calGrid [aria-pressed="true"]');
+  check(`[${label}] 새로고침 후 날짜 유지`, await chosen.getAttribute("aria-label") === date);
+  await cal.locator(".calClear").click();
+  check(`[${label}] 미정으로 변경`, !(await chosen.count()) && !(await cal.locator("small").count()));
+  await cal.locator('[data-do="month-next"]').click();
+  await day.click();
   await noHScroll("4단계");
 
   // 실링팬 대수: 카드 금액은 대당 단가 그대로, 합계는 카운터에 표시
@@ -188,6 +259,7 @@ async function suite(label, viewport) {
   await page.click('[data-do="extra-fan"]');
   await page.waitForTimeout(150);
   await showResult();
+  check(`[${label}] 결과 일정 칩`, (await page.locator(".svChips").innerText()).includes(expected));
   const baseTotal = await totalNum();
   check(`[${label}] 결과 총액 표시`, baseTotal > 0, String(baseTotal));
 
@@ -473,6 +545,7 @@ async function suite(label, viewport) {
   check(`[${label}] 비교함 카드 2개`, (await page.locator(".cmpCard").count()) === 2);
   check(`[${label}] 최저가 표시`, (await page.locator(".cmpBest").count()) === 1);
   const cmpText = await page.locator(".cmpGrid").innerText();
+  check(`[${label}] 비교함 시작일`, cmpText.includes(expected));
   check(
     `[${label}] 비교에 두 조건 금액·기간 모두`,
     cmpText.includes(planOneTotal.toLocaleString("ko-KR")) &&
@@ -497,6 +570,7 @@ async function suite(label, viewport) {
   await page.waitForTimeout(450);
   check(`[${label}] 상담 팝업 열림`, (await page.locator("dialog[open]").count()) === 1);
   const dlgText = await page.locator("dialog[open]").innerText();
+  check(`[${label}] 상담 복사문 시작일`, (await page.inputValue("#copyBox")).includes(expected));
   check(`[${label}] 상담 팝업 전화·네이버 안내`, /0507-1357-1254/.test(dlgText) && /네이버 예약/.test(dlgText));
   check(`[${label}] 상담 팝업 견적 요약`, /합계금액/.test(dlgText) && /방문 실측은 무료|무료/.test(dlgText));
   check(
@@ -517,13 +591,16 @@ async function suite(label, viewport) {
     : (await page.locator("#inqMsg").innerText());
   const inqId = (inqDone.match(/INQ-\d{6}-[0-9A-Z]{4}/) || [])[0] || "";
   check(`[${label}] 견적 의뢰 접수번호 발급`, !!inqId, inqDone.slice(0, 70));
-  if (inqId) {
-    // 테스트로 만든 의뢰는 바로 정리합니다(실제 의뢰만 남김).
-    const del = await page.request.delete(`${WORKER}/api/inquiries/${inqId}`, {
-      headers: { "X-Admin-Password": ADMIN_PW },
-    });
-    check(`[${label}] 테스트 의뢰 정리`, del.status() === 200, String(del.status()));
-  }
+  // 운영 점검은 즉시 정리하고, 로컬 의뢰는 아래 관리자 화면까지 검증합니다.
+  const deleteInquiry = async () => {
+    const url = WORKER + "/api/inquiries/" + inqId;
+    const headers = { "X-Admin-Password": ADMIN_PW };
+    const status = dispatch
+      ? (await dispatch(url, { method: "DELETE", headers })).status
+      : (await page.request.delete(url, { headers })).status();
+    check(`[${label}] 테스트 의뢰 정리`, status === 200, String(status));
+  };
+  if (live && inqId) await deleteInquiry();
   await page.mouse.click(3, 3);
   await page.waitForTimeout(450);
   check(`[${label}] 배경 클릭으로 팝업 닫힘`, (await page.locator("dialog[open]").count()) === 0);
@@ -592,6 +669,10 @@ async function suite(label, viewport) {
   await page.waitForTimeout(600);
   check(`[${label}] 상세 견적 모드 진입`, (await page.locator("#calc").count()) === 1);
   await noHScroll("상세 견적 모드");
+  const detailCal = page.locator("aside > .scheduleBox:last-child");
+  check(`[${label}] 상세 견적 끝 달력`, await detailCal.isVisible());
+  const detailDay = await detailCal.locator(".calGrid button").first().boundingBox();
+  check(`[${label}] 상세 견적 달력 크기`, detailDay.height >= 40 && (!mobile || detailDay.width >= 40));
   check(
     `[${label}] 손님은 공정 금액 숨김`,
     (await page.locator(".inclRow").count()) >= 1 && (await page.locator("[data-amt]").count()) === 0,
@@ -744,6 +825,7 @@ async function suite(label, viewport) {
     );
     const chipText = await page.locator(".inqCard").first().locator(".inqChips").innerText();
     check(`[${label}] 의뢰 조건 칩(지역·평수·등급)`, /평/.test(chipText) && /(실속형|표준형|고급형)/.test(chipText), chipText.replace(/\n/g, " "));
+    if (!live) check(`[${label}] 의뢰 카드 시작일`, chipText.includes(expected));
     await page.locator('[data-do^="inq-sheet-"]').first().click();
     await page.waitForTimeout(1800);
     const sheetTxt = (await page.locator("dialog[open]").innerText()).replace(/\n/g, " ");
@@ -753,6 +835,10 @@ async function suite(label, viewport) {
       sheetTxt.slice(0, 90),
     );
     check(`[${label}] 의뢰건 견적서에 접수번호`, /SAMPLE-|INQ-/.test(sheetTxt));
+    if (!live) {
+      check(`[${label}] 상세 견적서 시작일`, sheetTxt.includes(expected));
+      if (inqId) await deleteInquiry();
+    }
     await page.locator('[data-do="sheet-back"]').first().click();
     await page.waitForTimeout(1000);
     check(
@@ -836,8 +922,14 @@ async function suite(label, viewport) {
   await ctx.close();
 }
 
-await suite("mobile", { width: 390, height: 844 });
-await suite("desktop", { width: 1280, height: 800 });
+const mobileSuite = () => suite("mobile", { width: 390, height: 844 });
+const desktopSuite = () => suite("desktop", { width: 1280, height: 800 });
+if (live) {
+  await mobileSuite();
+  await desktopSuite();
+} else {
+  await Promise.all([mobileSuite(), desktopSuite()]);
+}
 
 /* ── 문서 메타(공유 미리보기) ── */
 {

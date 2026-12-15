@@ -214,6 +214,12 @@ const makeId = () => {
 
 const phoneDigits = (v) => String(v || "").replace(/[^0-9]/g, "");
 
+function validDate(value) {
+  if (typeof value !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return "";
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value) ? value : "";
+}
+
 function sanitizeState(raw) {
   const s = typeof raw === "object" && raw ? raw : {};
   const arr = (v, allowed, max) =>
@@ -262,6 +268,7 @@ function sanitizeState(raw) {
       10,
     ),
     materials,
+    startDate: validDate(s.startDate),
     schedule: ["fast", "m1-2", "m2-3", "later"].includes(s.schedule) ? s.schedule : "",
     scheduleNote: text(s.scheduleNote, 30, ""),
     preset: text(s.preset, 20, ""),
@@ -407,6 +414,8 @@ async function handleInquiries(request, env, id) {
       return json({ ok: false, error: "개인정보 수집·이용 동의가 필요합니다." }, 400);
 
     const list = await readInquiries(env);
+    const state = sanitizeState(body.state);
+    state.startDate ||= validDate(body.startDate);
     const inquiry = {
       id: makeId(),
       createdAt: new Date().toISOString(),
@@ -417,7 +426,8 @@ async function handleInquiries(request, env, id) {
       sample: false,
       total: num(body.total, 0, 10000000000, 0),
       duration: text(body.duration, 20, ""),
-      state: sanitizeState(body.state),
+      state,
+      startDate: state.startDate,
       schedule: ["fast", "m1-2", "m2-3", "later"].includes(body.schedule) ? body.schedule : "",
     };
     await writeInquiries(env, [inquiry, ...list]);

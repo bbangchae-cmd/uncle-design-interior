@@ -1,3 +1,4 @@
+import { calendarMonth, completion, dateLabel, localDay, validDate } from "./schedule.js";
 import "pretendard/dist/web/variable/pretendardvariable.css";
 import "./style.css";
 import {
@@ -130,10 +131,11 @@ const schedules = [
   { key: "m2-3", label: "2~3개월 이내", note: "여유 있게 준비" },
   { key: "later", label: "3개월 이후", note: "일정 조율 필요" },
 ];
-const scheduleText = () => {
-  const s = schedules.find((x) => x.key === state.schedule);
-  const memo = (state.scheduleNote || "").trim();
-  if (s) return memo ? `${s.label} (${memo})` : s.label;
+const scheduleText = (input = state) => {
+  if (validDate(input.startDate)) return dateLabel(input.startDate);
+  const legacy = schedules.find((x) => x.key === input.schedule);
+  const memo = typeof input.scheduleNote === "string" ? input.scheduleNote.trim() : "";
+  if (legacy) return memo ? `${legacy.label} (${memo})` : legacy.label;
   return memo ? `미정 (${memo})` : "미정 · 상담에서 조율";
 };
 const roomKeys = ["", "kitchen", "bedroom", "bath"];
@@ -519,7 +521,8 @@ const DEFAULT_STATE = {
   counts: { fan: 1, wardrobe: 1 },
   // 종류를 고르는 추가 공정(창호·중문)의 선택: { sash: "partial"|"full"|"premium", door: "slim"|"swing"|"sliding" }
   variants: {},
-  // 희망 시공 일정: schedules 의 key + 선택 메모(예: "2027년 3월 초")
+  startDate: "",
+  // 이전 저장값: schedules 의 key + 선택 메모(예: "2027년 3월 초")
   schedule: "",
   scheduleNote: "",
   // 관리자(대표님)가 화면에서 직접 고친 공정별 금액: { 공정 key: 원 단위 금액 }
@@ -626,6 +629,7 @@ const sanitizeState = (raw) => {
     ? raw.processes.filter((k) => processes.some((p) => p.key === k))
     : [...DEFAULT_STATE.processes];
   if (s.scope === "partial" && !s.processes.length) s.processes = ["wallpaper", "flooring"];
+  s.startDate = validDate(raw.startDate);
   s.schedule = schedules.some((x) => x.key === raw.schedule) ? raw.schedule : "";
   s.scheduleNote = typeof raw.scheduleNote === "string" ? raw.scheduleNote.slice(0, 30) : "";
   s.preset = presets.some((p) => p.key === raw.preset) ? raw.preset : "";
@@ -679,6 +683,7 @@ const COMPARE_LEGACY_KEY = "uncle-quote-compare";
 const COMPARE_MAX = 3;
 const planSignature = (s = state) =>
   JSON.stringify({
+    startDate: s.startDate || undefined,
     b: s.building,
     a: s.area,
     r: s.rooms,
@@ -707,6 +712,7 @@ const planState = (s = state) => ({
   variants: { ...(s.variants || {}) },
   processes: [...(s.processes || [])],
   materials: { ...(s.materials || {}) },
+  startDate: s.startDate,
   schedule: s.schedule,
   scheduleNote: s.scheduleNote,
   preset: s.preset || "",
@@ -829,7 +835,7 @@ ${modeTabsHTML()}
 ${B("admin", "관리자", "lock", "adminTop" + (adminOn() ? " on" : ""))}${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>`;
 }
 
-function asideHTML() {
+function asideHTML(q) {
   const segs = (prefix, values, current, suffix = "개") =>
     values
       .map((v) => B(prefix + v, v + suffix, "", current === v ? "chosen" : ""))
@@ -864,11 +870,6 @@ ${
     : `<small>14개 공정 전체(철거·가설 ~ 공과잡비)를 포함한 전체 공사입니다.</small>`
 }
 </div>
-<div class="field"><label>희망 시공 일정 <small>일정은 상담에서 조율</small></label><div class="seg schedule">${schedules
-    .map((s) => B("schedule-" + s.key, s.label, "", state.schedule === s.key ? "chosen" : ""))
-    .join("")}</div>
-<input type="text" class="scheduleNote" id="scheduleNote" data-schedule-note maxlength="30" placeholder="희망 월·날짜 메모 (선택) 예: 2027년 3월 초" value="${esc(state.scheduleNote || "")}" aria-label="희망 시공 월·날짜 메모">
-</div>
 </section>
 <section class="step"><h3><b>2</b> 자재 등급 &amp; 스타일</h3>
 <div class="grades">${grades
@@ -901,6 +902,7 @@ ${furnitureHintHTML()}
 <div class="optHead">추가 공정 <small>확장·샷시·에어컨·중문·실링팬</small></div>
 <div class="extras">${extras.map(extraRow).join("")}</div>
 </section>
+${calendarHTML(q.duration)}
 </aside>`;
 }
 
@@ -1115,7 +1117,7 @@ function presetHTML() {
   return `<div class="svQ presetQ"><div class="svLabel">추천 프리셋 <small>고민되면 한 번에 시작해 보세요</small></div>
 <div class="presetGrid">${presets
     .map(
-      (p) => `<button type="button" class="presetCard${state.preset === p.key ? " on" : ""}" data-do="preset-${p.key}">
+      (p) => `<button type="button" class="presetCard" data-do="preset-${p.key}">
 ${I(p.icon)}<strong>${p.label}</strong><small>${p.tagline}</small></button>`,
     )
     .join("")}</div>
@@ -1123,7 +1125,7 @@ ${I(p.icon)}<strong>${p.label}</strong><small>${p.tagline}</small></button>`,
 }
 
 function svStep1() {
-  return presetHTML() + `<div class="svQ"><div class="svLabel">시공 지역</div>
+  return `<div class="svQ"><div class="svLabel">시공 지역</div>
 <div class="svChoices two">${regions
     .map((r) =>
       svCard(
@@ -1138,12 +1140,7 @@ function svStep1() {
 <div class="svChoices three">${buildings
     .map((b, i) => svCard("building-" + i, b.key, b.note, state.building === b.key))
     .join("")}</div></div>
-<div class="svQ"><div class="svLabel">희망 시공 일정 <small>지금 정하지 않아도 됩니다</small></div>
-<div class="svChoices two">${schedules
-    .map((s) => svCard("schedule-" + s.key, s.label, s.note, state.schedule === s.key))
-    .join("")}</div>
-<input class="svDate" id="scheduleNote" data-schedule-note type="text" maxlength="30" placeholder="희망 월·날짜 메모 (선택) 예: 2027년 3월 초" value="${esc(state.scheduleNote || "")}" aria-label="희망 시공 월·날짜 메모">
-</div>`;
+${presetHTML()}`;
 }
 
 function svStep2() {
@@ -1204,12 +1201,44 @@ ${g.featured ? '<em class="svBadge">추천</em>' : ""}<strong>${g.key}</strong><
     .join("")}</div></div>`;
 }
 
-function svStep4() {
+let viewedMonth = "";
+function displayMonth(today) {
+  return viewedMonth || (state.startDate >= today ? state.startDate : today).slice(0, 7);
+}
+
+function calendarHTML(duration) {
+  const today = localDay();
+  const selected = state.startDate;
+  const current = today.slice(0, 7);
+  const month = calendarMonth(displayMonth(today));
+  const days = month.dates.map((date, i) =>
+    `<button type="button" data-do="date-${date}" aria-label="${date}"
+      ${i === 0 ? `style="grid-column:${month.start + 1}"` : ""}
+      ${date < today ? "disabled" : ""} ${date === today ? 'aria-current="date"' : ""}
+      aria-pressed="${date === selected}">${i + 1}</button>`,
+  );
+  return `<div class="svQ scheduleBox">
+<div class="svLabel">희망 시공 일정 <small>선택 사항</small></div>
+<div class="miniCal" role="group" aria-label="희망 시공 시작일">
+<div class="calNav">
+<button type="button" data-do="month-prev" aria-label="이전 달" ${month.key <= current ? "disabled" : ""}>‹</button>
+<strong aria-live="polite">${month.title}</strong>
+<button type="button" data-do="month-next" aria-label="다음 달" ${month.key === "9999-12" ? "disabled" : ""}>›</button>
+</div>
+<div class="calGrid">${[..."일월화수목금토"].map((d) => `<span>${d}</span>`).join("")}${days.join("")}</div>
+<button type="button" class="calClear" data-do="date-clear" aria-pressed="${!selected && !state.schedule && !state.scheduleNote}">아직 미정 · 상담에서 조율</button>
+<div class="calInfo" aria-live="polite">${selected || state.schedule || state.scheduleNote ? esc(scheduleText()) : ""}
+${selected ? `<small>${completion(selected, duration)}</small>` : ""}</div>
+</div></div>`;
+}
+
+function svStep4(q) {
   return `<div class="svQ"><div class="svLabel">추가 공정 <small>선택하면 바로 반영</small></div>
 <div class="extras">${extras.map(extraRow).join("")}</div></div>
 <div class="svQ"><div class="svLabel">맞춤 가구 <small>실제 견적서 12. 가구공사 단가</small></div>
 ${furnitureHintHTML()}
-<div class="extras">${furnitureOptions.map(extraRow).join("")}</div></div>`;
+<div class="extras">${furnitureOptions.map(extraRow).join("")}</div></div>
+${calendarHTML(q.duration)}`;
 }
 
 /** 부분 시공에서 '주방·가구' 공정을 고르지 않으면 맞춤 가구가 견적에 들어가지 않습니다. */
@@ -1227,10 +1256,10 @@ function svProgress(stepNo) {
     .join("")}</div>`;
 }
 
-function surveyHTML() {
+function surveyHTML(q) {
   if (step >= 5) return svResultHTML();
   const [title, sub] = svTitles[step - 1];
-  const body = [svStep1, svStep2, svStep3, svStep4][step - 1]();
+  const body = [svStep1, svStep2, svStep3, svStep4][step - 1](q);
   return `<section class="survey" id="survey">
 <div class="svHead"><div class="svProgress"><div class="svProgBar"><i style="width:${Math.round((step / 4) * 100)}%"></i></div><span>${step}단계 / 4단계</span></div>${svProgress(step)}</div>
 <h2 class="svTitle">${title}</h2>
@@ -1327,16 +1356,17 @@ function timelineHTML(q) {
 function render() {
   const q = quoteData();
   const survey = mode === "survey";
+  if (survey && step !== 4) viewedMonth = "";
   $("#app").innerHTML =
     headerHTML() +
     `<main class="${survey ? "surveyMain" : ""}">${
       survey
         ? restoredBannerHTML() +
-          surveyHTML() +
+          surveyHTML(q) +
           (step < 5
             ? `<section class="survey svCases" id="cases">${casesInner()}</section>`
             : "")
-        : restoredBannerHTML() + asideHTML() + simHTML() + estimateHTML(q)
+        : restoredBannerHTML() + asideHTML(q) + simHTML() + estimateHTML(q)
     }</main>` +
     footerHTML() +
     (survey ? "" : `<div class="bar" id="bar">${barHTML(q)}</div>`);
@@ -1360,6 +1390,8 @@ function edited() {
 
 function paint() {
   const q = quoteData();
+  const end = $(".calInfo small");
+  if (end && state.startDate) end.textContent = completion(state.startDate, q.duration);
   const out = $("#areaOut");
   if (out) out.textContent = `${state.area}평 / ${q.meta.m2}㎡`;
   const m2 = $("#m2Out");
@@ -1545,6 +1577,7 @@ function sheetHTML(q) {
 ${sheetContext ? `<div class="qs-line qs-inq">의뢰건 : ${esc(sheetContext.name)}${sheetContext.sample ? " [샘플]" : ""} · ${esc(sheetContext.at)} 접수 · 접수번호 ${esc(sheetContext.id)}</div>` : ""}
 <div class="qs-line">현장명 : ${m.building} ${m.area}평 · ${m.grade} · ${scopeLabel(m.scope)} · ${(regions.find((r) => r.key === m.region) || regions[0]).label}</div>
 <div class="qs-line">조건 : 방 ${m.rooms}개 · 욕실 ${m.baths}개 · ${styles[state.style]} 스타일</div>
+<div class="qs-line">희망 시공 일정 : ${esc(scheduleText())}</div>
 <p class="qs-say">하기와 같이 견적 제출 드립니다.</p>
 </div>
 <table class="qs-sup"><tbody>
@@ -1672,6 +1705,7 @@ function saveQuotePng() {
   ctx.fillText(`방 ${m.rooms}개 · 욕실 ${m.baths}개 · ${styles[state.style]} 스타일`, PAD, y + 72);
 
   const boxX = PAD + TW * 0.56;
+  ctx.fillText(`희망 시공 일정  ${scheduleText()}`, PAD, y + 100, boxX - PAD - 10);
   const boxW = TW * 0.44;
   ctx.strokeStyle = "#c9c9d4";
   ctx.lineWidth = 1;
@@ -1876,7 +1910,7 @@ function consult() {
     "방문 실측 · 무료 상담",
     `<div class="consult">
 <p class="copyDone" id="copyDone">${I("check")}견적 내용을 복사하고 있습니다…</p>
-<h4>${metaLine(q.meta)}<br>희망 시공 ${scheduleText()} · 합계금액 (VAT별도) ${won(q.total)} · ${q.duration.label}</h4>
+<h4>${metaLine(q.meta)}<br>희망 시공 ${esc(scheduleText())} · 합계금액 (VAT별도) ${won(q.total)} · ${q.duration.label}</h4>
 <form class="inqForm" id="inqForm" novalidate>
 <div class="inqHead">${I("inbox")}<div><strong>간편 견적 의뢰</strong><small>연락처만 남겨 주시면 이 조건 그대로 상담 전화를 드립니다.</small></div></div>
 <div class="inqRow"><label class="inqField"><span>성함</span><input type="text" id="inqName" maxlength="20" autocomplete="name" placeholder="홍길동" required></label>
@@ -2166,6 +2200,7 @@ function bindInquiryForm() {
       memo,
       agree,
       state: planState(state),
+      startDate: state.startDate,
       schedule: state.schedule || "",
       scheduleNote: state.scheduleNote || "",
       total: q.total,
@@ -2183,9 +2218,17 @@ function bindInquiryForm() {
   };
 }
 
+function inquiryState(inq) {
+  const s = sanitizeState(inq.state || {});
+  s.startDate ||= validDate(inq.startDate);
+  s.schedule ||= schedules.find((x) => x.key === inq.schedule)?.key || "";
+  if (!s.scheduleNote && typeof inq.scheduleNote === "string") s.scheduleNote = inq.scheduleNote.slice(0, 30);
+  return s;
+}
+
 /** 의뢰 1건의 조건을 사람이 읽는 말로 */
 function inquiryChips(inq) {
-  const s = sanitizeState(inq.state || {});
+  const s = inquiryState(inq);
   const q = quote(s);
   const region = (regions.find((r) => r.key === s.region) || regions[0]).label;
   const opts = [
@@ -2203,16 +2246,11 @@ function inquiryChips(inq) {
       s.grade,
       styles[s.style] || "",
       s.scope === "partial" ? `부분 시공 ${ (s.processes||[]).length }개` : "전체 올수리",
-      `희망 ${scheduleTextFor(s)}`,
+      `희망 ${scheduleText(s)}`,
     ],
     opts,
   };
 }
-const scheduleTextFor = (s) => {
-  if (!s.schedule) return "미정 · 상담에서 조율";
-  const found = schedules.find((x) => x.key === s.schedule);
-  return found ? found.label : s.schedule;
-};
 
 async function loadInquiries(force = false) {
   if (inquiries && !force) return inquiries;
@@ -2295,7 +2333,7 @@ function openInquirySheet(i) {
   if (!inq) return;
   const prevOverrides = state.overrides;
   sheetRestore = { state: JSON.parse(JSON.stringify({ ...state, overrides: prevOverrides })) };
-  state = sanitizeState(inq.state || {});
+  state = inquiryState(inq);
   state.overrides = {};
   sheetContext = {
     id: inq.id,
@@ -2323,7 +2361,7 @@ function loadInquiryState(i) {
   const inq = (inquiries || [])[i];
   if (!inq) return;
   const prevOverrides = state.overrides;
-  state = sanitizeState(inq.state || {});
+  state = inquiryState(inq);
   state.overrides = prevOverrides;
   writeMaterials();
   mode = "survey";
@@ -2629,6 +2667,7 @@ function compareHTML() {
 <div class="cmpRows">
 <div><span>조건</span><strong>${esc(m.building)} ${m.area}평(${m.m2}㎡) · 방 ${m.rooms} / 욕실 ${m.baths}</strong></div>
 <div><span>범위</span><strong>${scopeLabel(m.scope)} · ${esc(m.grade)} · ${esc(styles[p.state.style] ?? "")}</strong></div>
+<div><span>희망 시공</span><strong>${esc(scheduleText(p.state))}</strong></div>
 <div><span>공사 기간</span><strong>${esc(q.duration.label)}</strong></div>
 <div><span>지역</span><strong>${esc((regions.find((r) => r.key === m.region) || regions[0]).label)}</strong></div>
 <div><span>추가 옵션</span><strong>${esc(extrasTxt)}</strong></div>
@@ -2642,12 +2681,6 @@ function compareHTML() {
 }
 
 document.addEventListener("input", (e) => {
-  const note =
-    e.target instanceof Element ? e.target.closest("[data-schedule-note]") : null;
-  if (note) {
-    state.scheduleNote = note.value.slice(0, 30);
-    return;
-  }
   const el = amountField(e.target);
   if (!el) return;
   setAmountOverride(el.dataset.amt, el.value);
@@ -2727,8 +2760,19 @@ document.onclick = (e) => {
     if (modal.open) closeModal();
     return;
   }
-  if (action.startsWith("schedule-")) {
-    state.schedule = action.slice(9);
+  if (action === "month-prev" || action === "month-next") {
+    const month = displayMonth(localDay());
+    viewedMonth = calendarMonth(month, action === "month-next" ? 1 : -1).key;
+    render();
+    return document.querySelector(`[data-do="${action}"]`)?.focus({ preventScroll: true });
+  }
+  if (action.startsWith("date-")) {
+    const date = validDate(action.slice(5));
+    if (action !== "date-clear" && (!date || date < localDay())) return;
+    state.startDate = date;
+    state.schedule = "";
+    state.scheduleNote = "";
+    viewedMonth = "";
     return render();
   }
   if (action.startsWith("proc-")) {

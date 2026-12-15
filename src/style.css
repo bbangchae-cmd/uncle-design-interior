@@ -1228,12 +1228,24 @@ main.surveyMain{display:block;max-width:1140px;margin:1.3vw auto;padding:0 .4vw}
 .svChips span{background:#f1f5f9;border:1px solid #e8e8f0;color:#374151;border-radius:99px;padding:.35em .8em;font-size:.82em;font-weight:700;line-height:1.4}
 .svExtras{margin:-.35em 0 1em;font-size:.82em;color:#4b5563;line-height:1.45}
 /* 희망 시공 일정 */
-.seg.schedule{flex-wrap:wrap}
-.seg.schedule button{flex:1 1 calc(50% - 4px);justify-content:center;font-size:.92em}
-.scheduleNote{width:100%;margin:.45em 0 0;border:1px solid #e2e8f0;border-radius:9px;padding:.5em .7em;font-size:.85em;background:#fff;color:#111827}
-.svDate{margin-top:.75em;width:100%;border:1px solid #e2e8f0;border-radius:12px;padding:.65em .9em;font-size:.92em;background:#ffffff;color:#111827;font-weight:600}
-.svDate::placeholder,.scheduleNote::placeholder{color:#94a3b8;font-weight:500}
-.svDate:focus,.scheduleNote:focus{outline:2px solid #cdc9f4;border-color:#a9a3e6}
+.scheduleBox{max-width:440px;margin:1.3em auto 0;padding:10px;border:1px solid #e2e8f0;border-radius:16px}
+aside .scheduleBox{border:0;padding:0}
+.miniCal{max-width:420px;margin:auto;font-size:15px}
+.calNav{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.miniCal button{display:grid;place-items:center;min-height:40px;padding:0;border:1px solid transparent;border-radius:10px;background:white;color:#1e293b;font-variant-numeric:tabular-nums}
+.calNav button{width:42px;font-size:24px}
+.calGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:3px}
+.calGrid span{text-align:center;font-size:13px;font-weight:700;color:#64748b;padding:6px 0}
+.calGrid span:first-child{color:#be4256}
+.miniCal button:hover:enabled{background:#f5f3ff}
+.miniCal button:disabled{color:#cbd5e1;cursor:default}
+.miniCal button[aria-current]{border-color:#4338ca;color:#3730a3;font-weight:800}
+.miniCal button[aria-pressed=true]:enabled{background:#3730a3;color:white;font-weight:800}
+.miniCal .calClear{width:100%;margin-top:10px;border-color:#ddd6fe;font-size:14px}
+.calInfo{text-align:center;color:#3730a3;font-weight:700;overflow-wrap:anywhere}
+.calInfo small{display:block;color:#475569;font-size:13px}
+.calInfo:not(:empty){margin-top:10px}
+
 .svCases{margin-top:14px}
 .svHero{display:flex;gap:18px;align-items:stretch;flex-wrap:wrap;background:#ffffff;color:#111827;border:1px solid #e2e8f0;border-radius:17px;padding:clamp(16px,2vw,24px);margin-bottom:16px;box-shadow:0 10px 30px rgba(15,23,42,.06)}
 .svHeroMain{flex:1 1 280px;display:flex;flex-direction:column;gap:3px;justify-content:center}
@@ -1410,7 +1422,6 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 .presetCard strong{font-size:.86em;font-weight:850;letter-spacing:-.03em;color:#111827;line-height:1.25}
 .presetCard small{font-size:.72em;color:#4b5563;font-weight:600;line-height:1.35;word-break:keep-all}
 .presetCard:hover{border-color:#b9b7d4}
-.presetCard.on{border-color:#3730a3;background:#f5f3ff;box-shadow:0 0 0 1px #3730a3 inset}
 
 /* 플랜 비교함 — 결과 제목 오른쪽 끝(제목 위 킬러 줄 우측)의 작은 버튼 2개 */
 .svResult .svHead{display:block}
