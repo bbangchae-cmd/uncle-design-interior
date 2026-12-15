@@ -1890,3 +1890,78 @@ export function summaryBreakdown(q) {
       .reduce((sum, g) => sum + g.amount, 0),
   }));
 }
+
+/* ── 희망 시공 일정: 달력에서 고른 '대략 시작일' ─────────────────────────────
+ * 손님은 정확한 날짜를 모르는 경우가 많아, 달력에서 하루를 고르면
+ * "2027년 1월 중순 (1/15 시작)"처럼 대략 표기로 바꿔 보여 주고,
+ * 공사 기간과 연동해 완공 예상 시기를 함께 안내합니다.
+ */
+export const DAY_MS = 86400000;
+const pad2 = (n) => String(n).padStart(2, "0");
+export const monthIndex = (y, m) => y * 12 + (m - 1);
+/** 2026-12-15 형태의 날짜 키 */
+export const dateKey = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
+/** 날짜 키를 실제 달력 날짜로 읽습니다(없거나 2026-02-31 같은 값이면 null) */
+export function parseDateKey(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const at = new Date(Date.UTC(y, m - 1, d));
+  if (at.getUTCFullYear() !== y || at.getUTCMonth() !== m - 1 || at.getUTCDate() !== d) return null;
+  return { y, m, d, ms: at.getTime() };
+}
+/** 한국 시간 기준 오늘 날짜 키 */
+export const todayKey = (now = new Date()) => {
+  const kst = new Date(now.getTime() + 9 * 3600000);
+  return dateKey(kst.getUTCFullYear(), kst.getUTCMonth() + 1, kst.getUTCDate());
+};
+/** 1~10 초순 / 11~20 중순 / 21~말일 하순 */
+export const dayPart = (d) => (d <= 10 ? "초순" : d <= 20 ? "중순" : "하순");
+/** "2027년 1월 중순 (1/15 시작)" */
+export function scheduleLabel(value) {
+  const p = parseDateKey(value);
+  return p ? `${p.y}년 ${p.m}월 ${dayPart(p.d)} (${p.m}/${p.d} 시작)` : "";
+}
+/** "2월 26일경 완공 예상" — 공사 기간(일)을 더해 계산합니다. */
+export function completionLabel(value, durationDays) {
+  const p = parseDateKey(value);
+  const days = Math.round(Number(durationDays));
+  if (!p || !Number.isFinite(days) || days <= 0) return "";
+  const at = new Date(p.ms + days * DAY_MS);
+  const y = at.getUTCFullYear();
+  const m = at.getUTCMonth() + 1;
+  const d = at.getUTCDate();
+  return `${y !== p.y ? `${y}년 ` : ""}${m}월 ${d}일경 완공 예상`;
+}
+/** 달력 한 달치: 빈칸 + 날짜칸(오늘·지난 날짜 표시) */
+export function calendarMonth(y, m, today = todayKey()) {
+  const first = new Date(Date.UTC(y, m - 1, 1));
+  const startDow = first.getUTCDay(); // 0 = 일요일
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const cells = [];
+  for (let i = 0; i < startDow; i += 1) cells.push({ empty: true });
+  for (let d = 1; d <= lastDay; d += 1) {
+    const key = dateKey(y, m, d);
+    cells.push({
+      empty: false,
+      d,
+      key,
+      dow: (startDow + d - 1) % 7,
+      past: key < today,
+      today: key === today,
+    });
+  }
+  return { y, m, label: `${y}년 ${m}월`, cells, firstKey: dateKey(y, m, 1), lastKey: dateKey(y, m, lastDay) };
+}
+/** 달 이동 (m은 1~12) */
+export function shiftMonth(y, m, delta) {
+  const t = monthIndex(y, m) + delta;
+  return { y: Math.floor(t / 12), m: (t % 12) + 1 };
+}
+export function monthOf(value) {
+  const p = parseDateKey(value);
+  return p ? { y: p.y, m: p.m } : null;
+}

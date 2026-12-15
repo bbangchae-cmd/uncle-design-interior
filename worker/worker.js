@@ -213,12 +213,17 @@ const makeId = () => {
 };
 
 const phoneDigits = (v) => String(v || "").replace(/[^0-9]/g, "");
-
-function validDate(value) {
-  if (typeof value !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return "";
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value) ? value : "";
-}
+/** 달력에서 고른 희망 시작일(YYYY-MM-DD)만 저장합니다. */
+const dateKey = (v) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ""));
+  if (!m) return "";
+  const y = +m[1], mo = +m[2], d = +m[3];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return "";
+  const at = new Date(Date.UTC(y, mo - 1, d));
+  return at.getUTCFullYear() === y && at.getUTCMonth() === mo - 1 && at.getUTCDate() === d
+    ? `${m[1]}-${m[2]}-${m[3]}`
+    : "";
+};
 
 function sanitizeState(raw) {
   const s = typeof raw === "object" && raw ? raw : {};
@@ -268,7 +273,7 @@ function sanitizeState(raw) {
       10,
     ),
     materials,
-    startDate: validDate(s.startDate),
+    startDate: dateKey(s.startDate),
     schedule: ["fast", "m1-2", "m2-3", "later"].includes(s.schedule) ? s.schedule : "",
     scheduleNote: text(s.scheduleNote, 30, ""),
     preset: text(s.preset, 20, ""),
@@ -414,8 +419,6 @@ async function handleInquiries(request, env, id) {
       return json({ ok: false, error: "개인정보 수집·이용 동의가 필요합니다." }, 400);
 
     const list = await readInquiries(env);
-    const state = sanitizeState(body.state);
-    state.startDate ||= validDate(body.startDate);
     const inquiry = {
       id: makeId(),
       createdAt: new Date().toISOString(),
@@ -426,8 +429,8 @@ async function handleInquiries(request, env, id) {
       sample: false,
       total: num(body.total, 0, 10000000000, 0),
       duration: text(body.duration, 20, ""),
-      state,
-      startDate: state.startDate,
+      state: sanitizeState(body.state),
+      startDate: dateKey(body.startDate || body.state?.startDate),
       schedule: ["fast", "m1-2", "m2-3", "later"].includes(body.schedule) ? body.schedule : "",
     };
     await writeInquiries(env, [inquiry, ...list]);
