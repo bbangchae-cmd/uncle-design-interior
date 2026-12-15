@@ -203,6 +203,7 @@ async function suite(label, viewport) {
     }));
   });
   await reloadToStart("예전 상세·5단계 저장값");
+  check(`[${label}] 복원 후 관리자 탭·전환 버튼 없음`, !(await page.locator('.modeTabs, [data-do="mode-detail"], .dashboard').count()));
   check(`[${label}] 이전 지역과 프리셋 복원 안내`,
     await page.locator('[data-do="region-other"].on').isVisible() &&
     (await restored.innerText()).includes("지난번에 고른 조건을 불러왔어요"));
@@ -305,6 +306,37 @@ async function suite(label, viewport) {
     (await page.locator('[data-do="grade-2"].on').count()) === 1 &&
       (await page.locator(".svStyle").nth(3).evaluate((el) => el.classList.contains("on"))),
   );
+  async function inspectPhoto(selector, close, work = false) {
+    const button = page.locator(selector).first();
+    await button.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    const y = await page.evaluate(() => scrollY);
+    const expected = await button.evaluate(el =>
+      el.closest(".styleChoice")?.querySelector(".svStyle span").textContent ||
+      el.closest(".stylePanel")?.querySelector("small").textContent ||
+      el.closest(".workCard").querySelector(".workBody strong").textContent);
+    await button.click();
+    const dialog = page.locator("dialog.workDialog[open]");
+    await dialog.waitFor();
+    const box = await dialog.boundingBox();
+    const content = await dialog.innerText();
+    check(`[${label}] ${selector} 제목·접근성 이름`, (await dialog.locator("h2").innerText()).includes(expected) &&
+      (await dialog.getAttribute("aria-label")).includes(expected));
+    check(`[${label}] ${selector} 사진·설명·마감`,
+      (await dialog.locator('img[loading="lazy"]').count()) === (work ? 1 : 4) &&
+      (await dialog.locator(".workList li").count()) >= 3 &&
+      (work ? /사용 자재 스펙/.test(content) : /벽 .*바닥/.test(content) && !!(await dialog.locator("h2").innerText())));
+    check(`[${label}] ${selector} 모달 크기`, box.width <= viewport.width && box.height <= viewport.height &&
+      await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), JSON.stringify(box));
+    if (close === "esc") await page.keyboard.press("Escape");
+    else if (close === "outside") await page.mouse.click(2, 2);
+    else await dialog.locator(".close").click();
+    await page.waitForTimeout(400);
+    check(`[${label}] ${close} 닫기·위치 복귀`, !(await dialog.count()) && y === await page.evaluate(() => scrollY));
+  }
+  check(`[${label}] 스타일별 독립 상세 버튼`, (await page.locator(".styleChoice .svStyle + .photoMore").count()) === 6);
+  await inspectPhoto('[data-do="photo-0"]', "esc");
+  check(`[${label}] 3단계 선택 유지`, await page.locator(".svStyle").nth(3).evaluate(el => el.classList.contains("on")));
   await next();
   check(`[${label}] 4단계 진입`, /추가로 챙길/.test(await page.locator(".svTitle").first().innerText()));
   await noHScroll("4단계");
@@ -820,33 +852,33 @@ async function suite(label, viewport) {
   await noHScroll("부분 시공 결과");
 
   /* ── 12. 갤러리 · FAQ ── */
-  await page.locator('[data-do="work-0"]').first().click();
-  await page.waitForTimeout(450);
-  check(`[${label}] 갤러리 상세 모달`, /사용 자재 스펙/.test(await page.locator("dialog[open]").innerText()));
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(250);
+  check(`[${label}] 내 스타일 사진 4컷`, (await page.locator(".styleThumbs img").count()) === 4);
+  await inspectPhoto(".stylePanel .photoMore", "x");
+  check(`[${label}] 시공 상세·블로그 3건`, (await page.locator(".workMore").count()) === 3 &&
+    (await page.locator(".workLinks a[href]").count()) === 3);
+  await inspectPhoto(".workMore", "outside", true);
   const faq = page.locator(".faq details").first();
   await faq.locator("summary").click();
   await page.waitForTimeout(200);
   check(`[${label}] FAQ 펼침`, await faq.evaluate((el) => el.open));
 
-  /* ── 13. 상세 견적 모드 (손님) ── */
-  if (mobile) {
-    await page.locator('[data-do="menu"]:visible').first().click();
+  /* ── 13. 손님은 상세 모드 진입 불가 ── */
+  const privateUI = page.locator('.dashboard, #calc, .modeTabs, [data-do="mode-detail"], [data-amt]');
+  check(`[${label}] 손님 결과에 관리자 UI 없음`, !(await privateUI.count()));
+  for (const route of ["?mode=detail", "#detail", "action"]) {
+    if (route === "action") await page.evaluate(() => {
+      const button = document.createElement("button");
+      button.dataset.do = "mode-detail";
+      document.body.append(button);
+      button.click();
+      button.remove();
+    });
+    else await page.goto(base + route, { waitUntil: "networkidle" });
+    await page.waitForSelector("#adminPw");
+    check(`[${label}] ${route} 로그인 창만 표시`, !(await privateUI.count()) && await page.locator("#survey.svFirst").isVisible());
+    await page.keyboard.press("Escape");
     await page.waitForTimeout(350);
-    await page.locator('dialog[open] [data-do="scroll-calc"]').first().click();
-  } else {
-    await page.locator('header [data-do="scroll-calc"]:visible').first().click();
   }
-  await page.waitForTimeout(600);
-  check(`[${label}] 상세 견적 모드 진입`, (await page.locator("#calc").count()) === 1);
-  await noHScroll("상세 견적 모드");
-  check(
-    `[${label}] 손님은 공정 금액 숨김`,
-    (await page.locator(".inclRow").count()) >= 1 && (await page.locator("[data-amt]").count()) === 0,
-  );
-  check(`[${label}] 상세 모드 하단 합계 바`, (await page.locator("#bar").count()) === 1);
-  check(`[${label}] 상세 모드에 비교함 버튼`, (await page.locator('[data-do="plan-open"]').count()) >= 1);
 
   /* ── 14. 모바일 터치 영역 ── */
   if (mobile) {
@@ -865,7 +897,7 @@ async function suite(label, viewport) {
     check(`[${label}] 주요 버튼 40px 이상`, small.length === 0, small.join(" / "));
   }
 
-  await reloadToStart("손님 상세 견적 새로고침");
+  await reloadToStart("손님 상세 접근 후 새로고침");
 
   /* ── 15. 관리자 진입 동선 (메뉴·해더·주소·로그인 유지) ── */
   await fresh();
@@ -907,7 +939,7 @@ async function suite(label, viewport) {
   await page.fill("#adminPw", ADMIN_PW);
   await page.locator("#adminLoginForm button[type=submit]").click();
   await page.waitForTimeout(1700);
-  const adminPanelOpen = (await page.locator(".adminPanel").count()) > 0;
+  const adminPanelOpen = await page.locator(".dashboard #adjustments").isVisible() && !(await page.locator("dialog[open]").count());
   check(`[${label}] 관리자 로그인`, adminPanelOpen);
   check(
     `[${label}] 로그인 상태 이 기기에 저장`,
@@ -917,10 +949,16 @@ async function suite(label, viewport) {
     check(`[${label}] 관리자 단가 3등급`, (await page.locator('[data-k^="grade-"]').count()) === 3);
     check(`[${label}] 단가 기본값 그대로(200)`, (await page.inputValue('[data-k="grade-표준형"]')) === "200");
     // 공정 금액 직접 조정 → 새로고침 후에도 유지 → 초기화 (localStorage에만 저장, KV 단가는 건드리지 않음)
-    const panel = page.locator("dialog[open]");
-    const det = panel.locator(".admAmtEdit");
-    if (!(await det.evaluate((el) => el.open))) await det.locator("summary").click();
-    await page.waitForTimeout(250);
+    const panel = page.locator(".dashboard");
+    const fields = panel.locator("[data-amt]");
+    const boxes = await fields.evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()));
+    const sns = await page.locator("#snsBar").boundingBox();
+    check(`[${label}] 세밀조정 맨 위 14개 입력 펼침`, boxes.length === 14 && boxes.every(b => b.height >= 40 && b.width > 0) &&
+      boxes.every(b => b.top >= 0 && b.bottom <= sns.y) && await page.evaluate(() => scrollY === 0), JSON.stringify([boxes[0],boxes.at(-1)]));
+    check(`[${label}] 분류 6개·관리자 설정`, (await panel.locator(".admBucket").count()) === 6 &&
+      await panel.locator('[data-do="admin-pw"]').isVisible() && await panel.locator('[data-do="admin-logout"]').isVisible());
+    await noHScroll("관리자");
+    const korean = await panel.locator("[data-korean]").innerText();
     const amtIn = panel.locator("[data-amt]").first();
     const beforeAmt = Number(await amtIn.inputValue());
     const beforeTotal = wonToNum(await panel.locator("[data-total]").first().innerText());
@@ -937,10 +975,14 @@ async function suite(label, viewport) {
       (await page.evaluate(() => localStorage.getItem("uncle-quote-amount-overrides")))?.includes(String(beforeAmt + 1000000)),
     );
     const overridesBefore = await storage("uncle-quote-amount-overrides");
+    check(`[${label}] 조정 개수·한글금액`, /1개/.test(await panel.locator("[data-adj-count]").innerText()) &&
+      korean !== await panel.locator("[data-korean]").innerText());
+    await page.click('[data-do="admin-sheet"]');
+    const sheet = page.locator("dialog[open] #quote-sheet");
+    check(`[${label}] 현재 조건 집계표·세부 내역`, /집 계 표/.test(await sheet.innerText()) &&
+      (await sheet.locator(".qs-detail").count()) === 14 && (await sheet.innerText()).includes(afterTotal.toLocaleString("ko-KR")));
     await page.keyboard.press("Escape");
-    await page.click('header [data-do="mode-detail"]');
-    await page.waitForSelector("#calc");
-    check(`[${label}] 관리자 상세 견적 전환`, await page.locator('.modeBtn.on[data-do="mode-detail"]').isVisible());
+    await page.waitForTimeout(350);
     await reloadToStart("관리자 상세 견적 새로고침");
     check(`[${label}] 관리자 조정 금액 저장값 보존`,
       !!overridesBefore && (await storage("uncle-quote-amount-overrides")) === overridesBefore);
@@ -948,12 +990,12 @@ async function suite(label, viewport) {
       `[${label}] 새로고침 후 비밀번호 없이 관리자`,
       (await page.locator("#adminPw").count()) === 0 && (await page.locator(".modeTabs").count()) === 1,
     );
-    // 관리자 설정 창은 해더·메뉴·바닥글 어디서든 한 번에 열린다(비밀번호를 다시 묻지 않음)
+    // 관리자 대시보드은 해더·메뉴·바닥글 어디서든 한 번에 열린다(비밀번호를 다시 묻지 않음)
     await page.locator(".adminLink").first().click();
     await page.waitForTimeout(800);
-    const panelAfter = page.locator("dialog[open]");
+    const panelAfter = panel;
     check(
-      `[${label}] 새로고침 후에도 비밀번호 없이 설정 창`,
+      `[${label}] 새로고침 후에도 비밀번호 없이 대시보드`,
       (await page.locator("#adminPw").count()) === 0 && (await panelAfter.count()) === 1,
     );
     const keptTotal = wonToNum(await panelAfter.locator("[data-total]").first().innerText());
@@ -964,23 +1006,16 @@ async function suite(label, viewport) {
     );
     await page.keyboard.press("Escape");
     await page.waitForTimeout(400);
-    // ?admin=1: 이미 로그인된 브라우저에서는 비밀번호 없이 설정 창이 바로 열리고 주소는 정리된다
+    // ?admin=1: 이미 로그인된 브라우저에서는 비밀번호 없이 대시보드이 바로 열리고 주소는 정리된다
     await page.goto(base + "?admin=1", { waitUntil: "networkidle" });
     await page.waitForTimeout(1400);
     check(
-      `[${label}] ?admin=1 로그인 유지 시 설정 바로`,
+      `[${label}] ?admin=1 로그인 유지 시 대시보드 바로`,
       (await page.locator("#adminPw").count()) === 0 && (await page.locator(".adminPanel").count()) > 0,
     );
     check(`[${label}] ?admin=1 주소 정리`, !/admin=1/.test(page.url()), page.url());
-    const panel2 = page.locator("dialog[open]");
-    const det2 = panel2.locator(".admAmtEdit");
-    if (!(await det2.evaluate((el) => el.open))) await det2.locator("summary").click();
-    await page.waitForTimeout(250);
-    await panel2.locator('[data-do="amt-reset"]').first().click();
-    await page.waitForTimeout(600);
-    const resetTotal = wonToNum(
-      await page.locator("dialog[open] [data-total]").first().innerText(),
-    );
+    await panel.locator('[data-do="amt-reset"]').click();
+    const resetTotal = await totalNum();
     check(
       `[${label}] 조정 초기화로 원복`,
       resetTotal === beforeTotal,
@@ -988,11 +1023,20 @@ async function suite(label, viewport) {
     );
 
     /* ── 15-1. 관리자: 들어온 의뢰 내역 · 샘플 4건 · 의뢰건 상세 견적서 ── */
-    const inboxBtn = page.locator('[data-do="admin-inbox"]').first();
-    check(`[${label}] 관리자 패널에 의뢰 내역 버튼`, (await inboxBtn.count()) >= 1);
-    await inboxBtn.click();
-    await page.waitForTimeout(3000);
+    check(`[${label}] 옵션 기본 접힘`, !(await panel.locator(".dashOptions").evaluate(el => el.open)));
+    await panel.locator(".dashOptions summary").click();
+    await page.fill("#areaNum", "51");
+    check(`[${label}] 조건 변경 금액 반영·자재 선택`, (await totalNum()) !== resetTotal && await panel.locator("#matPick").isVisible());
+    await noHScroll("옵션 펼침");
+    check(`[${label}] 관리자 입력 높이·숫자 키패드`, await panel.locator("input").evaluateAll(els =>
+      els.every(el => el.getBoundingClientRect().height >= 40 && (el.type !== "number" || el.inputMode === "numeric"))));
+    await panel.locator('[data-do="area-34"]').click();
+    check(`[${label}] 옵션 변경 후 패널·총액 연동`, await page.locator("#areaNum").isVisible() &&
+      await page.inputValue("#areaNum") === "34" && await totalNum() !== resetTotal);
+    await panel.locator(".dashOptions summary").click();
+    await page.waitForSelector(".inqCard");
     const cards = await page.locator(".inqCard").count();
+    if (!live) check(`[${label}] 테스트 접수 정리 후 실제 의뢰 0건`, cards === 4);
     check(`[${label}] 의뢰 내역 카드`, cards >= 4, String(cards));
     check(`[${label}] 샘플 의뢰 4건`, (await page.locator(".inqCard.inqSample").count()) === 4);
     const firstCard = (await page.locator(".inqCard").first().innerText()).replace(/\n/g, " ");
@@ -1023,15 +1067,22 @@ async function suite(label, viewport) {
     await page.locator('[data-do="sheet-back"]').first().click();
     await page.waitForTimeout(1000);
     check(
-      `[${label}] 의뢰건 견적서 닫으면 현재 계산기로 복귀`,
+      `[${label}] 의뢰건 견적서 닫으면 세밀조정으로 복귀`,
       (await page.locator("dialog[open]").count()) === 0,
     );
-    // 관리자 패널로 돌아가서 로그아웃
-    await page.locator(".adminLink").first().click();
-    await page.waitForTimeout(1200);
+    await page.click("header .brand");
+    await checkStart("대시보드 로고");
+    await page.click('header [data-do="mode-detail"]');
+    check(`[${label}] 관리자 세밀조정 탭`, await page.locator('.modeBtn.on[data-do="mode-detail"]').isVisible());
+    await page.click('[data-do="admin-pw"]');
+    check(`[${label}] 변경 창 열기`, await page.locator("#pwNew").isVisible());
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !history.state?.d);
     // 로그아웃 → 기억 삭제
     await page.locator('[data-do="admin-logout"]').first().click();
     await page.waitForTimeout(900);
+    await checkStart("로그아웃");
+    check(`[${label}] 로그아웃 시 관리자 UI 제거`, !(await privateUI.count()));
     check(
       `[${label}] 로그아웃 시 기억 삭제`,
       (await page.evaluate(() => localStorage.getItem("uncle-admin-pass"))) === null,
@@ -1044,6 +1095,7 @@ async function suite(label, viewport) {
   check(`[${label}] ?admin=1 로그아웃 시 로그인 창`, await page.locator("#adminPw").isVisible());
   await page.keyboard.press("Escape");
 
+  await page.waitForFunction(() => !history.state?.d);
   // (c) #admin 주소 (로그아웃 상태)
   await page.goto(base + "#admin", { waitUntil: "networkidle" });
   await page.waitForTimeout(1000);
@@ -1293,17 +1345,7 @@ async function suite(label, viewport) {
     await page.waitForTimeout(500);
     const menuHome = await viewNow();
     check(`[${label}] 메뉴의 '홈' → 맨 처음 화면`, /어디에 있는/.test(menuHome.title) && menuHome.scrollY === 0 && !menuHome.dialog, `${menuHome.title}@${menuHome.scrollY}`);
-    await page.locator('[data-do="menu"]:visible').first().click();
-    await page.waitForTimeout(300);
-    await page.locator('dialog[open] [data-do="scroll-calc"]').first().click();
-  } else {
-    await page.locator('header [data-do="scroll-calc"]:visible').first().click();
   }
-  await page.waitForTimeout(700);
-  check(`[${label}] 상세 견적 모드 진입(홈 확인용)`, (await page.locator("#calc").count()) === 1);
-  check(`[${label}] 상세 합계 바와 SNS 바 겹침 없음`, !clash(await boxOf(".bar"), await boxOf("#snsBar")));
-  homeView = await goTop('header .brand:visible');
-  check(`[${label}] 상세 견적 모드에서 로고 → 맨 처음 화면`, homeView.ok, `${homeView.title}@${homeView.scrollY}`);
 
   /* ── 16. 리소스·콘솔 ── */
   const brokenImgs = await page.evaluate(() =>
