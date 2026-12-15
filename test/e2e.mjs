@@ -306,6 +306,21 @@ async function suite(label, viewport) {
     (await page.locator('[data-do="grade-2"].on').count()) === 1 &&
       (await page.locator(".svStyle").nth(3).evaluate((el) => el.classList.contains("on"))),
   );
+  async function checkPhotoSizes(images, name) {
+    const sizes = await images.evaluateAll(els => els.map(img => {
+      const { width, height } = img.getBoundingClientRect();
+      return { width, height, fit: getComputedStyle(img).objectFit };
+    }));
+    const spread = key => {
+      const values = sizes.map(size => size[key]);
+      return Math.max(...values) - Math.min(...values);
+    };
+    check(`[${label}] ${name} 4컷 크기 일치`,
+      sizes.length === 4 && spread("width") <= 0.5 && spread("height") <= 0.5, JSON.stringify(sizes));
+    check(`[${label}] ${name} 4:3 비율·채우기`, sizes.length === 4 &&
+      sizes.every(({ width, height, fit }) => fit === "cover" && Math.abs(width / height / (4 / 3) - 1) <= 0.01));
+  }
+
   async function inspectPhoto(selector, close, work = false) {
     const button = page.locator(selector).first();
     await button.scrollIntoViewIfNeeded();
@@ -318,6 +333,7 @@ async function suite(label, viewport) {
     await button.click();
     const dialog = page.locator("dialog.workDialog[open]");
     await dialog.waitFor();
+    if (!work) await checkPhotoSizes(dialog.locator(".photoGrid img"), selector);
     const box = await dialog.boundingBox();
     const content = await dialog.innerText();
     check(`[${label}] ${selector} 제목·접근성 이름`, (await dialog.locator("h2").innerText()).includes(expected) &&
@@ -853,6 +869,7 @@ async function suite(label, viewport) {
 
   /* ── 12. 갤러리 · FAQ ── */
   check(`[${label}] 내 스타일 사진 4컷`, (await page.locator(".styleThumbs img").count()) === 4);
+  await checkPhotoSizes(page.locator(".styleThumbs img"), "결과 썸네일");
   await inspectPhoto(".stylePanel .photoMore", "x");
   check(`[${label}] 시공 상세·블로그 3건`, (await page.locator(".workMore").count()) === 3 &&
     (await page.locator(".workLinks a[href]").count()) === 3);
@@ -1389,6 +1406,44 @@ async function suite(label, viewport) {
   await ctx.close();
 }
 
+async function checkLightScheme(viewport) {
+  const ctx = await browser.newContext({ colorScheme: "dark", viewport });
+  if (!live) await localWorker(ctx);
+  const page = await ctx.newPage();
+  await page.goto(base);
+  await page.click('[data-do="preset-family"]');
+  await page.waitForSelector(".svPanel");
+  const colors = await page.evaluate(() => {
+    const background = selector => getComputedStyle(document.querySelector(selector)).backgroundColor;
+    const meta = name => document.querySelector(`meta[name="${name}"]`)?.content;
+    return {
+      dark: matchMedia("(prefers-color-scheme: dark)").matches,
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+      meta: meta("color-scheme"),
+      supported: meta("supported-color-schemes"),
+      theme: meta("theme-color"),
+      html: background("html"),
+      body: background("body"),
+      text: getComputedStyle(document.body).color,
+      header: background("header"),
+      brand: background("header .brand"),
+      card: background(".svPanel"),
+    };
+  });
+  const label = `[dark ${viewport.width}]`;
+  check(`${label} 다크 설정 활성화`, colors.dark, JSON.stringify(colors));
+  check(`${label} 라이트 메타·테마`, colors.meta === "light only" &&
+    colors.supported === "light" && colors.theme === "#ffffff");
+  check(`${label} 라이트 고정`, colors.scheme.includes("light") && colors.scheme.includes("only"));
+  check(`${label} 페이지 배경·글자`, colors.html === "rgb(248, 250, 252)" &&
+    colors.body === colors.html && colors.text === "rgb(17, 24, 39)");
+  check(`${label} 흰 헤더·브랜드·카드`,
+    [colors.header, colors.brand, colors.card].every(color => color === "rgb(255, 255, 255)"));
+  await ctx.close();
+}
+
+await checkLightScheme({ width: 390, height: 844 });
+await checkLightScheme({ width: 1280, height: 800 });
 await suite("mobile", { width: 390, height: 844 });
 await suite("desktop", { width: 1280, height: 800 });
 
