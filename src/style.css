@@ -1694,46 +1694,13 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
 }
 
 /* ══════════════════════════════════════════════════════════════════
-   2026-12-15: 상단 홈 버튼 · 맨 아래 고정 SNS 바로가기 바
-   ─ 화면 맨 아래에 상호·전화·블로그·유튜브·인스타그램을 항상 고정합니다.
+   맨 아래 고정 홈 · SNS 바로가기 바
+   ─ 화면 맨 아래에 상호·전화·블로그·홈·유튜브·인스타그램을 항상 고정합니다.
    ─ 다른 하단 바(설문 이전/다음, 결과 무료 상담 바, 상세 견적 합계 바)는
      JS 가 잰 바 높이(--snsh)만큼 위로 비켜 서로 가리지 않습니다.
    ══════════════════════════════════════════════════════════════════ */
 :root { --snsh: 0px; }
 body { padding-bottom: var(--snsh, 0px); }
-
-/* ── 상단 홈 ───────────────────────────────────────────────────── */
-header .homeBtn,
-header nav .navHome {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 40px;
-  padding: 0.45em 0.8em;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #f8fafc;
-  color: #334155;
-  font-size: 0.92em;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  cursor: pointer;
-}
-header .homeBtn:hover,
-header nav .navHome:hover {
-  background: #eef2ff;
-  border-color: #c7d2fe;
-  color: #3730a3;
-  box-shadow: none;
-  filter: none;
-}
-/* 데스크톱은 상단 메뉴의 `홈` 을 쓰고, 모바일은 로고 옆 `홈` 을 씁니다. */
-header .homeBtn { display: none; }
-@media (max-width: 1000px) {
-  header .homeBtn { display: inline-flex; }
-}
 
 /* ── 맨 아래 고정 SNS 바 ───────────────────────────────────────── */
 .snsBar {
@@ -1751,9 +1718,10 @@ header .homeBtn { display: none; }
     max(14px, env(safe-area-inset-right));
 }
 .snsBarIn {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 130px 80px 130px 1fr;
   align-items: center;
-  gap: 14px;
+  gap: 0;
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
@@ -1783,7 +1751,7 @@ header .homeBtn { display: none; }
 }
 .snsBrand:hover { color: #1d4ed8; }
 .snsBrand:hover small { color: #1d4ed8; }
-.snsLinks { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
+.snsBarIn > * { min-height: 36px; justify-content: center; }
 .snsLink {
   display: inline-flex;
   align-items: center;
@@ -1800,18 +1768,26 @@ header .homeBtn { display: none; }
 }
 .snsLink svg { width: 1.2em; height: 1.2em; flex: none; }
 .snsLink:hover { background: #f1f5f9; color: #111827; }
+.snsHome {
+  border: 1px solid #c7d2fe;
+  background: #eef2ff;
+  color: #3730a3;
+}
+.snsHome:hover { background: #e0e7ff; color: #312e81; }
 /* 저장 안내 토스트도 고정 바 위로 (데스크톱) */
 .toast { bottom: calc(var(--snsh, 0px) + 18px); }
 
+@media (max-width: 920px) {
+  .snsBar { padding: 2px 6px calc(4px + env(safe-area-inset-bottom)); }
+  .snsBarIn {
+    /* 홈 왼쪽 블로그와 오른쪽 유튜브·인스타그램에 같은 폭을 배정합니다. */
+    grid-template-columns: 1fr 56px 0.44fr 0.56fr;
+    max-width: 480px;
+  }
+  .snsBrand { grid-column: 1 / -1; font-size: 12px; gap: 5px; }
+  .snsLink { padding: 4px 0; font-size: 12px; gap: 3px; }
+}
 @media (max-width: 740px) {
-  .snsBar { padding: 5px 10px calc(5px + env(safe-area-inset-bottom)); }
-  .snsBarIn { flex-direction: column; align-items: stretch; gap: 1px; }
-  .snsBrand { font-size: 11.5px; justify-content: center; gap: 5px; }
-  .snsBrand small { font-size: 0.95em; }
-  .snsLinks { margin: 0; width: 100%; justify-content: space-between; gap: 0; }
-  .snsLink { padding: 5px 7px; min-height: 34px; font-size: 11.5px; gap: 4px; flex: 1 1 0; justify-content: center; }
-  .snsLink svg { width: 1.15em; height: 1.15em; }
-
   /* 다른 하단 바는 고정 SNS 바 위로 올려 서로 가리지 않게 */
   .bar { bottom: var(--snsh, 0px); }
   .survey .svFoot {

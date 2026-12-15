@@ -178,7 +178,7 @@ const contact = `<address class="contact"><strong>엉클디자인 by 집고치�
 <a target="_blank" rel="noopener noreferrer" href="${NABER_FORM}">네이버 예약/문의</a></address>`;
 
 /* ---------------------------------------------- 맨 아래 고정 SNS 바로가기
- * 손님이 어느 화면에 있든 화면 맨 아래에 상호·전화·블로그·유튜브·인스타그램을 항상 보여 줍니다.
+ * 손님이 어느 화면에 있든 화면 맨 아래에 상호·전화·블로그·홈·유튜브·인스타그램을 항상 보여 줍니다.
  * (수정할 곳: 아래 SNS_LINKS 의 주소만 바꾸면 됩니다.)
  */
 const SNS_LINKS = [
@@ -201,14 +201,17 @@ const SNS_LINKS = [
 const PHONE = "0507-1357-1254";
 
 function snsBarHTML() {
+  const [blog, youtube, instagram] = SNS_LINKS;
+  const link = (l) =>
+    `<a class="snsLink" href="${l.href}" target="_blank" rel="noopener noreferrer" title="${l.label} 새 창에서 열기">${l.icon}<span>${l.label}</span></a>`;
   return `<div class="snsBar" id="snsBar">
-<div class="snsBarIn">
+<nav class="snsBarIn" aria-label="전화·홈·소식 바로가기">
 <a class="snsBrand" href="tel:050713571254" title="${PHONE} 로 전화 걸기">${I("phone")}<span>엉클디자인 by 집고치는삼촌</span><small>${PHONE}</small></a>
-<nav class="snsLinks" aria-label="소식·작업 사진 바로가기">${SNS_LINKS.map(
-    (l) =>
-      `<a class="snsLink" href="${l.href}" target="_blank" rel="noopener noreferrer" title="${l.label} 새 창에서 열기">${l.icon}<span>${l.label}</span></a>`,
-  ).join("")}</nav>
-</div></div>`;
+${link(blog)}
+${B("home", "홈", "house", "snsLink snsHome")}
+${link(youtube)}
+${link(instagram)}
+</nav></div>`;
 }
 
 /** 고정 바의 실제 높이를 재어 다른 하단 바(단계 버튼·결과 CTA)가 겹치지 않게 비켜 세웁니다. */
@@ -913,12 +916,10 @@ function modeTabsHTML() {
 }
 
 function headerHTML() {
-  // 2026-12-15: 어느 화면에서든 맨 처음 화면으로 돌아갈 수 있게
-  //   · 로고(집) 자체를 홈 버튼으로 (데스크톱·모바일 공통)
-  //   · 모바일은 로고 옆에 `홈` 버튼, 데스크톱은 상단 메뉴 맨 앞에 `홈`
-  return `<header><button type="button" class="brand" data-do="home" title="맨 처음 화면(홈)으로" aria-label="집고치는삼촌 · 맨 처음 화면으로">${I("house")}집고치는삼촌</button>${B("home", "홈", "", "homeBtn")}<span class="slogan">부산 중심 · 전국 시공</span>
+  // 상단 로고와 하단 고정 바의 홈 버튼은 같은 goHome() 동작을 사용합니다.
+  return `<header><button type="button" class="brand" data-do="home" title="맨 처음 화면(홈)으로" aria-label="집고치는삼촌 · 맨 처음 화면으로">${I("house")}집고치는삼촌</button><span class="slogan">부산 중심 · 전국 시공</span>
 ${modeTabsHTML()}
-<nav>${B("home", "홈", "", "navHome")}${B("scroll-calc", "견적 계산기", "", mode === "detail" ? "active" : "")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
+<nav>${B("scroll-calc", "견적 계산기", "", mode === "detail" ? "active" : "")}${B("scroll-cases", "시공 사례")}${B("consult", "상담 신청")}</nav>
 ${B("admin", "관리자", "lock", "adminTop" + (adminOn() ? " on" : ""))}${B("save", "내 프로젝트", "folder-heart", "project")}${B("profile", esc(localStorage.nickname || "로그인"), "user-round", "profile")}${B("menu", "메뉴", "menu", "mobile")}</header>`;
 }
 
