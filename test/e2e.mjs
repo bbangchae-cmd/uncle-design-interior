@@ -113,7 +113,30 @@ async function suite(label, viewport) {
   check(`[${label}] 상담 사례 섹션 노출`, (await page.locator("#cases").count()) === 1);
   const stepOrder = await page.evaluate(() => {
     const labels = [...document.querySelectorAll(".svQ .svLabel")].map((el) => el.textContent.trim());
-    return { first: labels[0] || "", last: labels[labels.length - 1] || "", all: labels };
+    const nextBtn = document.querySelector('[data-do="sv-next"]');
+    const preset = document.querySelector(".presetQ");
+    const card = document.querySelector(".presetCard");
+    const foot = nextBtn && nextBtn.closest(".svFoot");
+    let cardHit = null;
+    if (card) {
+      card.scrollIntoView({ block: "center" });
+      const r = card.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      cardHit = !!(hit && hit.closest(".presetCard"));
+      window.scrollTo({ top: 0 });
+    }
+    return {
+      first: labels[0] || "",
+      last: labels[labels.length - 1] || "",
+      all: labels,
+      nextBeforePreset: !!(
+        nextBtn &&
+        preset &&
+        nextBtn.compareDocumentPosition(preset) & Node.DOCUMENT_POSITION_FOLLOWING
+      ),
+      footPos: foot ? getComputedStyle(foot).position : "none",
+      cardHit,
+    };
   });
   check(`[${label}] 1단계 맨 위가 시공 지역`, /^시공 지역/.test(stepOrder.first), stepOrder.first);
   check(
@@ -121,6 +144,9 @@ async function suite(label, viewport) {
     /^추천 프리셋/.test(stepOrder.last),
     stepOrder.all.join(" / "),
   );
+  check(`[${label}] 다음 단계 버튼이 추천 프리셋보다 위`, stepOrder.nextBeforePreset);
+  check(`[${label}] 1단계 하단 줄이 프리셋을 가리지 않음(붙박이 아님)`, stepOrder.footPos === "static", stepOrder.footPos);
+  check(`[${label}] 프리셋 카드를 그대로 누를 수 있음`, stepOrder.cardHit === true, String(stepOrder.cardHit));
   check(`[${label}] 1단계에 희망 일정 달력 없음`, (await page.locator(".calCard").count()) === 0);
   check(
     `[${label}] 1단계에 희망 시공 일정 문구 없음`,

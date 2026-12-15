@@ -1217,8 +1217,7 @@ function svStep1() {
 <div class="svQ"><div class="svLabel">주거 형태</div>
 <div class="svChoices three">${buildings
     .map((b, i) => svCard("building-" + i, b.key, b.note, state.building === b.key))
-    .join("")}</div></div>
-${presetHTML()}`;
+    .join("")}</div></div>`;
 }
 
 function svStep2() {
@@ -1307,14 +1306,24 @@ function surveyHTML() {
   if (step >= 5) return svResultHTML();
   const [title, sub] = svTitles[step - 1];
   const body = [svStep1, svStep2, svStep3, svStep4][step - 1]();
-  return `<section class="survey" id="survey">
+  // 1단계는 시공 지역 → 주거 형태 → 다음 단계 → 추천 프리셋 순서입니다.
+  // '다음 단계'가 프리셋보다 먼저 오므로 1단계 하단 바는 화면에 붙이지 않고(sticky 해제)
+  // 버튼 자리에 그대로 두어, 아래 프리셋 카드가 가려지지 않게 합니다.
+  const foot =
+    step === 1
+      ? `<div class="svFoot svFootFirst">
+<small class="svHelp">고른 조건은 마지막 예상 견적에 바로 반영됩니다.</small>
+${B("sv-next", "다음 단계", "arrow-right", "dark svNext")}</div>
+${presetHTML()}`
+      : `<div class="svFoot">${B("sv-prev", "이전", "arrow-left", "svPrev")}
+<small class="svHelp">${step < 4 ? "고른 조건은 마지막 예상 견적에 바로 반영됩니다." : "다음 화면에서 예상 견적을 확인할 수 있습니다."}</small>
+${step < 4 ? B("sv-next", "다음 단계", "arrow-right", "dark svNext") : B("sv-result", "예상 견적 보기", "arrow-right", "dark svNext")}</div>`;
+  return `<section class="survey${step === 1 ? " svFirst" : ""}" id="survey">
 <div class="svHead"><div class="svProgress"><div class="svProgBar"><i style="width:${Math.round((step / 4) * 100)}%"></i></div><span>${step}단계 / 4단계</span></div>${svProgress(step)}</div>
 <h2 class="svTitle">${title}</h2>
 <p class="svSub">${sub}</p>
 <div class="svBody">${body}</div>
-<div class="svFoot">${step > 1 ? B("sv-prev", "이전", "arrow-left", "svPrev") : "<span></span>"}
-<small class="svHelp">${step < 4 ? "고른 조건은 마지막 예상 견적에 바로 반영됩니다." : "다음 화면에서 예상 견적을 확인할 수 있습니다."}</small>
-${step < 4 ? B("sv-next", "다음 단계", "arrow-right", "dark svNext") : B("sv-result", "예상 견적 보기", "arrow-right", "dark svNext")}</div>
+${foot}
 </section>`;
 }
 

@@ -1423,6 +1423,11 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 
 /* 추천 프리셋 */
 .presetQ{margin-bottom:1.3em}
+/* 1단계: 시공 지역 → 주거 형태 → 다음 단계 → 추천 프리셋
+   1단계의 다음 단계 줄은 화면에 붙이지 않고(sticky 해제) 그 자리에 두어, 아래 프리셋 카드를 가리지 않습니다. */
+.survey.svFirst .svFoot.svFootFirst{position:static;z-index:auto;margin:1.5em 0 0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.survey.svFirst .svFoot.svFootFirst>.svHelp{flex:1 1 220px;margin:0;display:block}
+.survey.svFirst .presetQ{margin-top:1.4em;margin-bottom:0;padding-top:1.25em;border-top:1px dashed #e2e8f0}
 .presetGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .presetCard{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 12px 11px;border:1.5px solid #e2e8f0;border-radius:13px;background:#fff;text-align:left;font-weight:600;min-height:76px;-webkit-tap-highlight-color:transparent}
 .presetCard svg{width:1.1em;height:1.1em;color:#4338ca;flex:none}
@@ -1554,6 +1559,9 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
   .survey .svFoot>.svHelp{display:none}
   .svPrev{min-height:46px}
   .svNext{min-height:46px}
+  /* 1단계 다음 단계 줄: 붙박이 해제 상태 그대로, 버튼은 한 줄 전체 */
+  .survey.svFirst .svFoot.svFootFirst>.svHelp{display:none}
+  .survey.svFirst .svFoot.svFootFirst>.svNext{flex:1 1 100%;width:100%;text-align:center;justify-content:center}
   /* 작은 글씨 가독성 */
   .caseMeta{font-size:11.5px}
   .tags span{font-size:10.5px}
