@@ -514,6 +514,31 @@ const stageKeys = new Set([
 ]);
 const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
+/* 세부 품목(줄) 단위 조정: "공정::품목" 키와 { price, qty } 값.
+ * 품목 이름은 앱의 견적 단가표에서 오고, 서버는 키 모양·공정 이름·값 범위만 검사합니다.
+ * 수량은 '주방가구 3.9식'처럼 소수(0.01 단위)가 쓰입니다.
+ */
+const LINE_KEY = /^[a-z]+::[^\u0000-\u001f]{1,116}$/;
+const LINE_PRICE_MAX = 1_000_000_000;
+const LINE_QTY_MAX = 100_000;
+const LINE_MAX_ITEMS = 400;
+const isLineKey = (key) =>
+  typeof key === "string" && key.length <= 120 && LINE_KEY.test(key) && stageKeys.has(key.slice(0, key.indexOf("::")));
+const isLineQty = (n) =>
+  typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= LINE_QTY_MAX &&
+  Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+const isLineOverride = (v) =>
+  isRecord(v) &&
+  Number.isInteger(v.price) && v.price >= 0 && v.price <= LINE_PRICE_MAX &&
+  isLineQty(v.qty);
+const lineOverridesOk = (v) =>
+  isRecord(v) &&
+  Object.keys(v).length <= LINE_MAX_ITEMS &&
+  Object.entries(v).every(([key, value]) => isLineKey(key) && isLineOverride(value));
+const lineChecksOk = (v) =>
+  Array.isArray(v) && v.length <= LINE_MAX_ITEMS && v.every(isLineKey);
+const emptyAdjustments = () => ({ overrides: {}, siteChecks: [], lineOverrides: {}, lineSiteChecks: [] });
+
 async function handleOverrides(request, env) {
   const { method } = request;
   const text = request.body ? await request.text() : "";
@@ -534,30 +559,40 @@ async function handleOverrides(request, env) {
     } catch {
       saved = null;
     }
-    if (!isRecord(saved)) return json({ ok: true, overrides: {}, siteChecks: [], updatedAt: null });
+    if (!isRecord(saved)) return json({ ok: true, ...emptyAdjustments(), updatedAt: null });
     return json({
       ok: true,
       overrides: saved.overrides ?? {},
       siteChecks: saved.siteChecks ?? [],
+      lineOverrides: saved.lineOverrides ?? {},
+      lineSiteChecks: saved.lineSiteChecks ?? [],
       updatedAt: saved.updatedAt ?? null,
     });
   }
   if (method === "DELETE") {
     // A timestamp distinguishes a reset from a new installation with local data to migrate.
-    const reset = { overrides: {}, siteChecks: [], updatedAt: new Date().toISOString() };
+    const reset = { ...emptyAdjustments(), updatedAt: new Date().toISOString() };
     await kv.put(OVERRIDE_KEY, JSON.stringify(reset));
-    return json({ ok: true, overrides: {}, siteChecks: [] });
+    return json({ ok: true, ...emptyAdjustments() });
   }
   if (method !== "PUT") return json({ ok: false }, 405);
-  const { overrides, siteChecks = [] } = body || {};
+  const { overrides, siteChecks = [], lineOverrides = {}, lineSiteChecks = [] } = body || {};
   if (
     !isRecord(overrides) ||
     !Object.entries(overrides).every(([key, value]) =>
       stageKeys.has(key) && Number.isInteger(value) && value >= 0 && value <= 10_000_000_000
     ) ||
-    !Array.isArray(siteChecks) || !siteChecks.every((key) => stageKeys.has(key))
+    !Array.isArray(siteChecks) || !siteChecks.every((key) => stageKeys.has(key)) ||
+    !lineOverridesOk(lineOverrides) ||
+    !lineChecksOk(lineSiteChecks)
   ) return json({ ok: false }, 400);
-  const saved = { overrides, siteChecks: [...new Set(siteChecks)], updatedAt: new Date().toISOString() };
+  const saved = {
+    overrides,
+    siteChecks: [...new Set(siteChecks)],
+    lineOverrides,
+    lineSiteChecks: [...new Set(lineSiteChecks)],
+    updatedAt: new Date().toISOString(),
+  };
   await kv.put(OVERRIDE_KEY, JSON.stringify(saved));
   return json({ ok: true, ...saved });
 }

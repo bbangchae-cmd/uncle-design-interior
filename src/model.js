@@ -1646,6 +1646,37 @@ function normalize(input = {}) {
   };
 }
 
+/* ── 세부 품목(줄) 단위 조정 ─────────────────────────────────────────────
+ * 관리자 화면은 품목 줄 하나의 단가·수량을 고치고(lineOverrides),
+ * 그 품목만 '현장 확인 후'로 뺕니다(lineSiteChecks).
+ * 서버(worker)도 같은 범위로 검증합니다.
+ */
+export const LINE_PRICE_MAX = 1_000_000_000; // 품목 단가 상한(원)
+export const LINE_QTY_MAX = 100_000; // 품목 수량 상한
+
+/** 품목 줄 키: "공정::품목" (한 공정에 이름이 같은 줄이 여럿이면 #2, #3) */
+export const lineKeyOf = (groupKey, name, n = 1) => `${groupKey}::${name}${n > 1 ? `#${n}` : ""}`;
+
+/** 공정의 품목 줄마다 아직 키가 없는 줄에 키를 붙입니다(두 번 부러도 같은 결과). */
+function assignLineKeys(group) {
+  const seen = new Map();
+  group.lines.forEach((l) => {
+    const n = (seen.get(l.name) || 0) + 1;
+    seen.set(l.name, n);
+    if (!l.key) l.key = lineKeyOf(group.key, l.name, n);
+  });
+}
+
+/** "현장 확인 3개 항목 별도 (공정 1개 · 품목 2개)" — 공정·품목 확인 개수를 합쳐 안내합니다. */
+export function siteCheckNote(groupCount = 0, lineCount = 0) {
+  const groups = Math.max(0, Math.round(Number(groupCount) || 0));
+  const lines = Math.max(0, Math.round(Number(lineCount) || 0));
+  if (!groups && !lines) return "";
+  if (!lines) return `현장 확인 ${groups}개 공정 별도`;
+  if (!groups) return `현장 확인 ${lines}개 품목 별도`;
+  return `현장 확인 ${groups + lines}개 항목 별도 (공정 ${groups}개 · 품목 ${lines}개)`;
+}
+
 /**
  * 견적 계산
  * @param {object} input area, building, grade, rooms, baths, scope, processes, extras, counts, style
@@ -1729,8 +1760,48 @@ export function quote(input = {}) {
     overhead.active = true;
   }
 
+  /* ── 세부 품목(줄) 단위 관리자 조정 ──────────────────────────────────────
+   * 대표님은 상세 견적서에서 품목 하나의 단가·수량을 직접 고치고,
+   * 그 품목만 '현장 확인 후'(별도)로 뺄 수 있습니다.
+   *   lineOverrides  = { "공정::품목": { price, qty } }
+   *   lineSiteChecks = ["공정::품목", ...]
+   * 품목 키는 같은 조건이면 늘 같습니다(한 공정에 이름이 같은 줄이 여럿이면 #2, #3).
+   * 현장 확인한 품목은 그 공정 소계·집계표·합계에서 빠지고, 같은 공정의 다른 품목은 그대로 남습니다.
+   */
+  groups.forEach(assignLineKeys);
+  const lineOverrides =
+    input.lineOverrides && typeof input.lineOverrides === "object" && !Array.isArray(input.lineOverrides)
+      ? input.lineOverrides
+      : {};
+  const lineCheckKeys = new Set(Array.isArray(input.lineSiteChecks) ? input.lineSiteChecks : []);
+  const checkedLines = [];
+  groups.forEach((group) => {
+    group.lines.forEach((l) => {
+      if (l.info) return;
+      const edit = lineOverrides[l.key];
+      if (edit && typeof edit === "object") {
+        const price = Number(edit.price);
+        const qty = Number(edit.qty);
+        const priceOk = Number.isInteger(price) && price >= 0 && price <= LINE_PRICE_MAX;
+        const qtyOk = Number.isFinite(qty) && qty >= 0 && qty <= LINE_QTY_MAX;
+        if (priceOk || qtyOk) {
+          if (priceOk) l.price = price;
+          if (qtyOk) l.qty = qty;
+          l.amount = Math.round(Number(l.qty) * Number(l.price));
+          l.edited = true;
+        }
+      }
+      if (lineCheckKeys.has(l.key)) {
+        l.siteCheck = true;
+        checkedLines.push({ line: l, group });
+      }
+    });
+    // 품목 조정·현장 확인을 반영해 공정 소계를 다시 계산합니다.
+    group.amount = group.lines.reduce((sum, l) => sum + (l.siteCheck ? 0 : l.amount), 0);
+  });
+
   // 관리자(대표님)가 화면에서 직접 고친 공정별 금액이 있으면 그 금액으로 대체합니다.
-  // overrides = { 공정 key: 원 단위 금액 }
+  // overrides = { 공정 key: 원 단위 금액 } — 품목 조정분 위에 덮어쓰는 마지막 값입니다.
   const overrides = input.overrides && typeof input.overrides === "object" ? input.overrides : {};
   Object.entries(overrides).forEach(([key, value]) => {
     const group = groups.find((g) => g.key === key);
@@ -1744,6 +1815,8 @@ export function quote(input = {}) {
     group.amount = amount;
     group.active = true;
   });
+  // 공정 금액 조정으로 덧붙은 줄에도 키를 붙여 둡니다(화면에서 줄을 구분할 때 씁니다).
+  groups.forEach(assignLineKeys);
 
   const checks = new Set(Array.isArray(input.siteChecks) ? input.siteChecks : []);
   const siteCheckGroups = groups.filter((g) => checks.has(g.key));
@@ -1851,6 +1924,17 @@ export function quote(input = {}) {
     groups,
     siteCheckGroups,
     siteCheckCount: siteCheckGroups.length,
+    // 품목 단위 현장 확인: 체크된 줄·개수·공정+품목을 합친 안내 문구
+    lineSiteCheckCount: checkedLines.length,
+    lineSiteCheckItems: checkedLines.map(({ line: l, group }) => ({
+      key: l.key,
+      name: l.name,
+      spec: l.spec,
+      no: group.no,
+      label: group.label,
+    })),
+    siteCheckItemCount: siteCheckGroups.length + checkedLines.length,
+    siteCheckNote: siteCheckNote(siteCheckGroups.length, checkedLines.length),
     materials: materialRows,
     materialsDelta: appliedDelta,
     activeGroups: groups.filter((g) => g.active),

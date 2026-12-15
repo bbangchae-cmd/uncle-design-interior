@@ -544,16 +544,26 @@ function refreshMaterials() {
 
 // ── 관리자 전용: 공정별 금액 확인·직접 수정 ──────────────────────────────
 const groupAmount = (key) => quoteData().groups.find((g) => g.key === key)?.amount ?? 0;
+// 공정 금액 입력이 '조정 전'인지 견줄 기준값: 세부 품목 수정분은 반영하고 공정 단위 조정·확인은 비웁니다.
 const baseGroupAmount = (key) =>
-  quote({ ...state, overrides: {}, siteChecks: [] }).groups.find((g) => g.key === key)?.amount ?? 0;
+  quote({ ...state, overrides: {}, siteChecks: [], lineSiteChecks: [] }).groups.find((g) => g.key === key)
+    ?.amount ?? 0;
 function adjustmentLabel(q) {
   const amounts = Object.keys(state.overrides || {}).length;
-  const checks = q.siteCheckCount;
-  if (!amounts) return checks ? `현장 확인 ${checks}개 공정` : "조정 없음";
-  return checks ? `${amounts}개 공정 조정 · 현장 확인 ${checks}개` : `${amounts}개 공정 조정 적용 중`;
+  const lines = Object.keys(state.lineOverrides || {}).length;
+  const g = q.siteCheckCount;
+  const l = q.lineSiteCheckCount || 0;
+  const checked = g + l;
+  if (!amounts && !lines)
+    return checked ? `현장 확인 ${checked}개${g && l ? "" : g ? " 공정" : " 품목"}` : "조정 없음";
+  const head = [];
+  if (amounts) head.push(`${amounts}개 공정 조정`);
+  if (lines) head.push(`${lines}개 품목 단가 수정`);
+  // 현장 확인이 없으면 기존과 같이 '적용 중'을 붙입니다.
+  return checked ? [...head, `현장 확인 ${checked}개`].join(" · ") : `${head.join(" · ")} 적용 중`;
 }
 
-const siteNote = (q) => q.siteCheckCount ? `현장 확인 ${q.siteCheckCount}개 공정 별도` : "";
+const siteNote = (q) => q.siteCheckNote || "";
 const siteToggle = (g) => adminOn() && !sheetContext
   ? `<label class="siteToggle"><input type="checkbox" data-site-check="${g.key}" ${g.siteCheck ? "checked" : ""} aria-label="${esc(g.label)} 현장 확인">현장 확인</label>`
   : "";
@@ -596,6 +606,10 @@ const DEFAULT_STATE = {
   scheduleNote: "",
   // 관리자(대표님)가 화면에서 직접 고친 공정별 금액: { 공정 key: 원 단위 금액 }
   overrides: {},
+  // 관리자가 상세 견적서에서 직접 고친 세부 품목 단가·수량: { "공정::품목": { price, qty } }
+  lineOverrides: {},
+  // 관리자가 '현장 확인 후'로 뺀 세부 품목: ["공정::품목", ...]
+  lineSiteChecks: [],
   // 고객이 고른 인기 자재(오늘의집 랭킹): { 자재 key: 옵션 번호 }
   materials: {},
   // 라이프스타일 추천 프리셋으로 채운 조건이면 그 key (직접 바꾸면 비워집니다)
@@ -608,10 +622,14 @@ const freshState = () => ({
   variants: { ...DEFAULT_STATE.variants },
   processes: [...DEFAULT_STATE.processes],
   overrides: {},
+  lineOverrides: {},
+  lineSiteChecks: [],
   materials: {},
 });
 let state = freshState();
 const SITE_KEY = "uncle-quote-site-checks";
+const LINE_OVERRIDE_KEY = "uncle-quote-line-overrides";
+const LINE_SITE_KEY = "uncle-quote-line-site-checks";
 const overridePath = "/api/overrides";
 let overrideRevision = 0;
 let overrideTimer;
@@ -638,7 +656,15 @@ function saveAdjustments(method = "PUT", delay = 600) {
   cancelOverrideTimer();
   writeOverrides();
   const revision = overrideRevision;
-  const body = method === "PUT" ? { overrides: state.overrides, siteChecks: state.siteChecks } : undefined;
+  const body =
+    method === "PUT"
+      ? {
+          overrides: state.overrides,
+          siteChecks: state.siteChecks,
+          lineOverrides: state.lineOverrides,
+          lineSiteChecks: state.lineSiteChecks,
+        }
+      : undefined;
   const enqueue = () => {
     overrideWrites = overrideWrites.then(async () => {
       if (!adminOn() || revision !== overrideRevision) return;
@@ -662,12 +688,22 @@ async function loadAdjustments() {
     return;
   }
   const checks = result.siteChecks ?? [];
+  const lineOverrides = result.lineOverrides ?? {};
+  const lineChecks = result.lineSiteChecks ?? [];
   if (result.updatedAt === null) {
-    if (Object.keys(state.overrides).length || state.siteChecks.length) saveAdjustments("PUT", 0);
+    if (
+      Object.keys(state.overrides).length ||
+      state.siteChecks.length ||
+      Object.keys(state.lineOverrides || {}).length ||
+      (state.lineSiteChecks || []).length
+    )
+      saveAdjustments("PUT", 0);
     return;
   }
   state.overrides = result.overrides;
   state.siteChecks = checks;
+  state.lineOverrides = lineOverrides;
+  state.lineSiteChecks = Array.isArray(lineChecks) ? lineChecks : [];
   writeOverrides();
 }
 
@@ -687,12 +723,48 @@ function writeOverrides() {
   try {
     localStorage.setItem(SITE_KEY, JSON.stringify(state.siteChecks));
     localStorage.setItem(OVERRIDE_KEY, JSON.stringify(state.overrides || {}));
+    localStorage.setItem(LINE_OVERRIDE_KEY, JSON.stringify(state.lineOverrides || {}));
+    localStorage.setItem(LINE_SITE_KEY, JSON.stringify(state.lineSiteChecks || []));
   } catch {
     /* 저장 공간이 없으면 화면에만 반영합니다. */
   }
 }
 state.overrides = readOverrides();
 state.siteChecks = readChecks();
+
+/* 세부 품목 단가·수량 수정과 품목 단위 현장 확인도 이 기기에 기억해 둡니다.
+ * 품목 키는 "공정::품목" 모양이고, 값은 { price(원 정수), qty(0.01 단위까지) } 입니다.
+ */
+const lineKeyShape = (key) => typeof key === "string" && /^[a-z]+::\S/.test(key) && key.length <= 120;
+function readLineOverrides() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LINE_OVERRIDE_KEY) || "{}");
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+    return Object.fromEntries(
+      Object.entries(saved).flatMap(([key, v]) => {
+        if (!lineKeyShape(key) || !v || typeof v !== "object") return [];
+        const price = Math.round(Number(v.price));
+        const qty = Math.round(Number(v.qty) * 100) / 100;
+        const ok =
+          Number.isInteger(price) && price >= 0 && price <= 1_000_000_000 &&
+          Number.isFinite(qty) && qty >= 0 && qty <= 100_000;
+        return ok ? [[key, { price, qty }]] : [];
+      }),
+    );
+  } catch {
+    return {};
+  }
+}
+function readLineChecks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LINE_SITE_KEY) || "[]");
+    return Array.isArray(saved) ? [...new Set(saved.filter(lineKeyShape))] : [];
+  } catch {
+    return [];
+  }
+}
+state.lineOverrides = readLineOverrides();
+state.lineSiteChecks = readLineChecks();
 // 고른 인기 자재도 이 기기에 기억해 둡니다.
 const MATERIAL_KEY = "uncle-quote-materials";
 function readMaterials() {
@@ -788,7 +860,12 @@ function saveView() {
   try {
     localStorage.setItem(
       VIEW_KEY,
-      JSON.stringify({ v: 1, mode, step, state: { ...state, siteChecks: undefined, overrides: undefined } }),
+      JSON.stringify({
+        v: 1,
+        mode,
+        step,
+        state: { ...state, siteChecks: undefined, overrides: undefined, lineOverrides: undefined, lineSiteChecks: undefined },
+      }),
     );
   } catch {
     /* 저장 공간이 없으면 화면에만 반영합니다. */
@@ -950,7 +1027,11 @@ function applyView(s) {
 }
 
 const quoteData = (adminSheet = false) =>
-  quote(adminOn() && (mode === "detail" || adminSheet) ? state : { ...state, overrides: {}, siteChecks: [] });
+  quote(
+    adminOn() && (mode === "detail" || adminSheet)
+      ? state
+      : { ...state, overrides: {}, siteChecks: [], lineOverrides: {}, lineSiteChecks: [] },
+  );
 const scopeLabel = (scope = state.scope) =>
   scope === "partial" ? "부분 시공" : "전체 올수리";
 const countOf = (e) =>
@@ -1206,7 +1287,7 @@ function adjustmentInnerHTML(q) {
   return `<div class="adminHeading"><h1>세밀조정</h1><span>VAT 별도</span></div>
 <p class="adminMeta">${metaLine(q.meta)} · ${styles[state.style]}</p>
 <div class="adminTotal" aria-live="polite"><strong data-total>${won(q.total)}</strong><span data-korean>${q.korean}</span></div>
-${q.siteCheckCount ? `<div class="siteNote">${siteNote(q)}</div>` : ""}
+${q.siteCheckItemCount ? `<div class="siteNote" data-site-note>${siteNote(q)}</div>` : ""}
 <div class="admBuckets">${summaryBreakdown(q).map((b) =>
     `<div class="admBucket"><span>${esc(b.label)}</span><strong data-bucket="${b.key}">${won(b.amount)}</strong></div>`
   ).join("")}</div>
@@ -1692,8 +1773,12 @@ function summaryText(q) {
       state.startDate ? ` · ${completionLabel(state.startDate, q.duration.days)}` : ""
     }`,
     `합계금액(VAT별도): ${q.korean} / ₩${num(q.total)}`,
-    ...(adminOn() && q.siteCheckCount
-      ? [siteNote(q), ...q.siteCheckGroups.map((g) => `🟦 ${g.label}: 현장 확인 후`)]
+    ...(adminOn() && q.siteCheckItemCount
+      ? [
+          siteNote(q),
+          ...q.siteCheckGroups.map((g) => `🟦 ${g.label}: 현장 확인 후`),
+          ...q.lineSiteCheckItems.map((l) => `🟦 ${l.no}. ${l.label} › ${l.name}: 현장 확인 후`),
+        ]
       : []),
     `예상 공사 기간: ${q.duration.label} · ${q.warranty.label}`,
     ``,
@@ -1766,6 +1851,35 @@ function sheetNotes(q) {
   return out;
 }
 
+const lineAdminOn = () => adminOn() && !sheetContext;
+
+/**
+ * 상세 내역표의 품목 줄.
+ * 관리자에게는 수량·단가 칸이 입력칸이 되고 비고 칸에 품목 단위 '현장 확인' 체크가 붙습니다.
+ * 인쇄에는 입력칸 대신 숫자 텍스트(.qsPrint)가 찍히고 체크박스는 숨겨집니다.
+ */
+function lineRowHTML(l) {
+  if (l.info)
+    return `<tr class="qs-info"><td class="l">${esc(l.name)}</td><td class="l spec">${esc(l.spec)}</td><td class="c"></td><td class="c">${esc(l.unit)}</td><td class="r"></td><td class="r">별도 실비</td><td class="rem">${esc(l.note)}</td></tr>`;
+  const admin = lineAdminOn();
+  const on = !!l.siteCheck;
+  const key = esc(l.key);
+  const name = esc(l.name);
+  const qty = num1(l.qty);
+  const price = num(l.price);
+  const qtyCell = admin
+    ? `<span class="qsPrint" data-line-qty-text="${key}">${qty}</span><input class="qsNum" type="number" min="0" step="0.1" inputmode="decimal" data-line-qty="${key}" value="${l.qty}" aria-label="${name} 수량">`
+    : qty;
+  const priceCell = admin
+    ? `<span class="qsPrint" data-line-price-text="${key}">${price}</span><input class="qsNum" type="number" min="0" step="100" inputmode="numeric" data-line-price="${key}" value="${Math.round(l.price)}" aria-label="${name} 단가(원)">`
+    : price;
+  const amountCell = on
+    ? `<strong class="sitePending linePending">현장 확인 후</strong>`
+    : `<span data-line-amount="${key}">${num(l.amount)}</span>`;
+  const remCell = `${admin ? `<label class="siteToggle lineToggle"><input type="checkbox" data-line-site-check="${key}"${on ? " checked" : ""} aria-label="${name} 현장 확인"><span class="toggleText">현장 확인</span></label>` : ""}${esc(l.note)}`;
+  return `<tr${on ? ' class="siteChecked"' : ""}><td class="l">${esc(l.name)}</td><td class="l spec">${esc(l.spec)}</td><td class="c">${qtyCell}</td><td class="c">${esc(l.unit)}</td><td class="r">${priceCell}</td><td class="r">${amountCell}</td><td class="rem">${remCell}</td></tr>`;
+}
+
 function sheetHTML(q) {
   const m = q.meta;
   const dateStr = new Date().toLocaleDateString("ko-KR", {
@@ -1796,8 +1910,8 @@ ${sheetContext ? `<div class="qs-line qs-inq">의뢰건 : ${esc(sheetContext.nam
 <tr><th>전화번호</th><td colspan="3">0507-1357-1254</td></tr>
 </tbody></table>
 </div>
-<div class="qs-sum"><span>합계금액 (VAT별도)</span><strong>${q.korean}</strong><b>₩${num(q.total)}</b></div>
-${q.siteCheckCount ? `<div class="siteNote">${siteNote(q)}</div>` : ""}
+<div class="qs-sum"><span>합계금액 (VAT별도)</span><strong data-sheet-korean>${q.korean}</strong><b data-sheet-money>₩${num(q.total)}</b></div>
+${q.siteCheckItemCount ? `<div class="siteNote" data-site-note>${siteNote(q)}</div>` : ""}
 <div class="qs-mat"><h3>선택 자재 (오늘의집 인기 자재)</h3>
 <table class="qs-mat-table"><thead><tr><th>구분</th><th>선택 자재</th><th>기본 자재</th><th>차액</th></tr></thead><tbody>${q.meta.materials
     .map(
@@ -1814,10 +1928,10 @@ ${tableHead()}
 ${q.activeGroups
     .map(
       (g) =>
-        `<tr class="${g.siteCheck ? "siteChecked" : ""}"><td class="l">${g.no}. ${g.label}</td><td>${siteToggle(g)}</td><td class="c">1.0</td><td class="c">식</td><td></td><td class="r">${stagePrice(g)}</td><td class="rem"></td></tr>`,
+        `<tr class="${g.siteCheck ? "siteChecked" : ""}"><td class="l">${g.no}. ${g.label}</td><td>${siteToggle(g)}</td><td class="c">1.0</td><td class="c">식</td><td></td><td class="r" data-grp-amt="${g.key}">${stagePrice(g)}</td><td class="rem"></td></tr>`,
     )
     .join("")}
-<tr class="qs-grand"><td colspan="5" class="c">합　계</td><td class="r">${num(q.total)}</td><td class="rem"></td></tr>
+<tr class="qs-grand"><td colspan="5" class="c">합　계</td><td class="r" data-sheet-grand>${num(q.total)}</td><td class="rem"></td></tr>
 </tbody></table>
 ${q.activeGroups
     .map(
@@ -1827,13 +1941,8 @@ ${q.activeGroups
 ${tableHead()}
 <tbody>
 <tr class="qs-proc"><td colspan="7">${g.no}. ${g.label}</td></tr>
-${g.lines
-        .map(
-          (l) =>
-            `<tr${l.info ? ' class="qs-info"' : ""}><td class="l">${esc(l.name)}</td><td class="l spec">${esc(l.spec)}</td><td class="c">${l.info ? "" : num1(l.qty)}</td><td class="c">${esc(l.unit)}</td><td class="r">${l.info ? "" : num(l.price)}</td><td class="r">${l.info ? "별도 실비" : num(l.amount)}</td><td class="rem">${esc(l.note)}</td></tr>`,
-        )
-        .join("")}
-<tr class="qs-sub"><td colspan="5" class="c">계</td><td class="r">${stagePrice(g)}</td><td class="rem"></td></tr>
+${g.lines.map(lineRowHTML).join("")}
+<tr class="qs-sub"><td colspan="5" class="c">계</td><td class="r" data-grp-amt="${g.key}">${stagePrice(g)}</td><td class="rem"></td></tr>
 </tbody></table>`,
     )
     .join("")}
@@ -1956,7 +2065,7 @@ function saveQuotePng() {
   font(19, "800");
   ctx.fillText(`₩${num(q.total)}`, PAD + TW - 16, y + 27);
   ctx.textAlign = "left";
-  if (q.siteCheckCount) {
+  if (q.siteCheckItemCount) {
     font(14, "700");
     ctx.fillStyle = "#1d4ed8";
     ctx.fillText(siteNote(q), PAD + 16, y + 68);
@@ -2061,7 +2170,17 @@ function saveQuotePng() {
       gridRow(
         l.info
           ? [l.name, l.spec, "", l.unit, "", "별도 실비", l.note]
-          : [l.name, l.spec, num1(l.qty), l.unit, num(l.price), num(l.amount), l.note],
+          : [
+              l.name,
+              l.spec,
+              num1(l.qty),
+              l.unit,
+              num(l.price),
+              l.siteCheck ? "현장 확인 후" : num(l.amount),
+              l.note,
+            ],
+        l.siteCheck ? "#eff6ff" : null,
+        !!l.siteCheck,
       );
     });
     gridRow(["계", "", "", "", "", num(g.amount), ""], "#e2efd3");
@@ -2234,7 +2353,10 @@ function project() {
     try {
       localStorage.setItem(
         key,
-        JSON.stringify({ state: { ...state, overrides: undefined, siteChecks: undefined }, label: `${state.building} ${state.area}평 · ${state.grade}` }),
+        JSON.stringify({
+          state: { ...state, overrides: undefined, siteChecks: undefined, lineOverrides: undefined, lineSiteChecks: undefined },
+          label: `${state.building} ${state.area}평 · ${state.grade}`,
+        }),
       );
       show("저장 완료", "<p>내 프로젝트에서 다시 불러올 수 있습니다.</p>");
     } catch {
@@ -2243,7 +2365,14 @@ function project() {
   };
   if (saved)
     $("[data-do=load]").onclick = () => {
-      state = { ...state, ...saved.state, overrides: state.overrides, siteChecks: state.siteChecks };
+      state = {
+        ...state,
+        ...saved.state,
+        overrides: state.overrides,
+        siteChecks: state.siteChecks,
+        lineOverrides: state.lineOverrides,
+        lineSiteChecks: state.lineSiteChecks,
+      };
       modal.close();
       render();
     };
@@ -2539,6 +2668,8 @@ function openInquirySheet(i) {
   sheetRestore = state;
   state = sanitizeState(inq.state || {});
   state.overrides = {};
+  state.lineOverrides = {};
+  state.lineSiteChecks = [];
   sheetContext = {
     id: inq.id,
     name: inq.name,
@@ -2559,9 +2690,9 @@ function restoreSheetState(silent = false) {
 function loadInquiryState(i) {
   const inq = (inquiries || [])[i];
   if (!inq) return;
-  const { overrides, siteChecks } = state;
+  const { overrides, siteChecks, lineOverrides, lineSiteChecks } = state;
   state = sanitizeState(inq.state || {});
-  Object.assign(state, { overrides, siteChecks });
+  Object.assign(state, { overrides, siteChecks, lineOverrides, lineSiteChecks });
   writeMaterials();
   mode = "detail";
   presetFlash = "";
@@ -2714,7 +2845,108 @@ function setAmountOverride(key, raw) {
   saveAdjustments();
 }
 
-function refreshTotals() {
+/* ── 상세 견적서 창 안의 세부 품목 단가·수량 수정 (관리자) ─────────────── */
+const lineField = (target) =>
+  target instanceof Element ? target.closest("[data-line-price], [data-line-qty]") : null;
+
+/** 지금 조건에서 공정 금액을 고치기 전(품목 수정만 반영한) 품목 줄을 찾습니다. */
+function baseLineOf(key) {
+  const q = quote({ ...state, overrides: {}, siteChecks: [], lineOverrides: {}, lineSiteChecks: [] });
+  for (const g of q.groups) for (const l of g.lines) if (l.key === key) return l;
+  return null;
+}
+
+/**
+ * 품목 하나의 단가(price)·수량(qty)을 기억합니다.
+ * 원래 값으로 되돌리면 저장을 지워서 '수정 없음'으로 돌아갑니다.
+ */
+function setLineOverride(key, patch) {
+  const base = baseLineOf(key);
+  if (!base) return;
+  const prev = state.lineOverrides[key] || {};
+  const price =
+    patch.price === undefined
+      ? prev.price ?? Math.round(base.price)
+      : Math.min(1_000_000_000, Math.max(0, Math.round(Number(patch.price) || 0)));
+  const qty =
+    patch.qty === undefined
+      ? prev.qty ?? base.qty
+      : Math.min(100_000, Math.max(0, Math.round((Number(patch.qty) || 0) * 100) / 100));
+  const next = { ...state.lineOverrides };
+  if (price === Math.round(base.price) && qty === base.qty) delete next[key];
+  else next[key] = { price, qty };
+  const same = JSON.stringify(next) === JSON.stringify(state.lineOverrides);
+  state.lineOverrides = next;
+  if (!same) saveAdjustments();
+}
+
+/** 품목 단가·수량 입력칸 하나를 지금 값에 맞춥니다(방금 고친 칸은 건드리지 않습니다). */
+function syncLineField(el, lines, baseLines) {
+  const isPrice = el.dataset.linePrice !== undefined;
+  const key = isPrice ? el.dataset.linePrice : el.dataset.lineQty;
+  const l = lines.get(key);
+  if (!l) return;
+  if (document.activeElement !== el) el.value = isPrice ? Math.round(l.price) : l.qty;
+  const base = baseLines.get(key);
+  const edited = base
+    ? isPrice
+      ? Math.round(l.price) !== Math.round(base.price)
+      : l.qty !== base.qty
+    : false;
+  el.classList.toggle("edited", edited);
+}
+
+/** 상세 견적서를 다시 그리지 않고 금액 칸만 지금 값으로 맞춥니다(입력 중 포커스 유지). */
+function syncSheetAmounts(q) {
+  const sheet = $("#quote-sheet");
+  if (!modal.open || !sheet) return;
+  const groups = new Map(q.groups.map((g) => [g.key, g]));
+  sheet.querySelectorAll("[data-grp-amt]").forEach((el) => {
+    const g = groups.get(el.dataset.grpAmt);
+    if (g) el.textContent = g.siteCheck ? "현장 확인 후" : num(g.amount);
+  });
+  const lines = new Map();
+  q.groups.forEach((g) => g.lines.forEach((l) => lines.set(l.key, l)));
+  const baseLines = new Map();
+  quote({ ...state, overrides: {}, siteChecks: [], lineOverrides: {}, lineSiteChecks: [] }).groups.forEach(
+    (g) => g.lines.forEach((l) => baseLines.set(l.key, l)),
+  );
+  sheet.querySelectorAll("[data-line-amount]").forEach((el) => {
+    const l = lines.get(el.dataset.lineAmount);
+    if (l) el.textContent = l.siteCheck ? "현장 확인 후" : num(l.amount);
+  });
+  sheet.querySelectorAll("[data-line-price-text]").forEach((el) => {
+    const l = lines.get(el.dataset.linePriceText);
+    if (l) el.textContent = num(l.price);
+  });
+  sheet.querySelectorAll("[data-line-qty-text]").forEach((el) => {
+    const l = lines.get(el.dataset.lineQtyText);
+    if (l) el.textContent = num1(l.qty);
+  });
+  sheet.querySelectorAll("[data-line-price], [data-line-qty]").forEach((el) => syncLineField(el, lines, baseLines));
+  const grand = sheet.querySelector("[data-sheet-grand]");
+  if (grand) grand.textContent = num(q.total);
+  const korean = sheet.querySelector("[data-sheet-korean]");
+  if (korean) korean.textContent = q.korean;
+  const money = sheet.querySelector("[data-sheet-money]");
+  if (money) money.textContent = `₩${num(q.total)}`;
+}
+
+/**
+ * 조정(공정 금액·품목 단가·현장 확인)이 바뀌었을 때 세밀조정 블록과
+ * 창 안 견적서를 한 번에 다시 그립니다.
+ */
+function rerenderAdjustments() {
+  const q = quoteData(true);
+  if ($("#adjustments")) $("#adjustments").outerHTML = adjustmentHTML(q);
+  const block = $("[data-sheet-adj]");
+  if (modal.open && block) block.outerHTML = `<div class="sheetAdjBody" data-sheet-adj>${adjustmentInnerHTML(q)}</div>`;
+  const sheet = $("#quote-sheet");
+  if (modal.open && sheet) sheet.outerHTML = sheetHTML(q);
+  refreshTotals(false);
+}
+
+function refreshTotals(repaint = true) {
   const q = quoteData();
   const buckets = summaryBreakdown(q);
   document.querySelectorAll("[data-total]").forEach((el) => (el.textContent = won(q.total)));
@@ -2733,7 +2965,8 @@ function refreshTotals() {
       Math.round(Number(el.value) || 0) !== baseGroupAmount(el.dataset.amt),
     );
   });
-  repaintSheet();
+  syncSheetAmounts(q);
+  if (repaint) repaintSheet();
 }
 // 상세 견적서 창이 떠 있으면 창 안 견적서를 지금 값으로 다시 그립니다(입력 중인 칸은 조정 칸이라 포커스가 유지됩니다).
 let sheetRepaint = 0;
@@ -2811,9 +3044,9 @@ function removePlan(i) {
 function loadPlan(i) {
   const plan = compare[i];
   if (!plan) return;
-  const { overrides, siteChecks } = state;
+  const { overrides, siteChecks, lineOverrides, lineSiteChecks } = state;
   state = sanitizeState(plan.state);
-  Object.assign(state, { overrides, siteChecks });
+  Object.assign(state, { overrides, siteChecks, lineOverrides, lineSiteChecks });
   writeMaterials();
   mode = "survey";
   step = 5;
@@ -2830,9 +3063,9 @@ function loadPlan(i) {
 function applyPreset(key) {
   const p = presets.find((x) => x.key === key);
   if (!p) return;
-  const { overrides, siteChecks } = state;
+  const { overrides, siteChecks, lineOverrides, lineSiteChecks } = state;
   state = sanitizeState({ ...state, ...p.input, preset: p.key });
-  Object.assign(state, { overrides, siteChecks });
+  Object.assign(state, { overrides, siteChecks, lineOverrides, lineSiteChecks });
   state.materials = { ...(p.input.materials || {}) };
   writeMaterials();
   mode = "survey";
@@ -2895,6 +3128,15 @@ document.addEventListener("input", (e) => {
     state.scheduleNote = note.value.slice(0, 30);
     return;
   }
+  // 세부 품목 단가·수량 입력: 포커스를 잃지 않도록 견적서를 통째로 다시 그리지 않고 금액 칸만 맞춥니다.
+  const lineEl = lineField(e.target);
+  if (lineEl) {
+    if (!lineAdminOn() || !modal.open) return;
+    const isPrice = lineEl.dataset.linePrice !== undefined;
+    setLineOverride(isPrice ? lineEl.dataset.linePrice : lineEl.dataset.lineQty, isPrice ? { price: lineEl.value } : { qty: lineEl.value });
+    refreshTotals(false);
+    return;
+  }
   const el = amountField(e.target);
   if (!el || !adminOn() || (mode !== "detail" && !modal.open)) return;
   setAmountOverride(el.dataset.amt, el.value);
@@ -2902,6 +3144,23 @@ document.addEventListener("input", (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  // 세부 품목 '현장 확인': 그 줄만 파랗게 칠하고 금액을 공정 소계·합계에서 뺍니다.
+  const lineKey = e.target.dataset?.lineSiteCheck;
+  if (lineKey && lineAdminOn() && modal.open) {
+    const checks = new Set(state.lineSiteChecks);
+    if (e.target.checked) checks.add(lineKey);
+    else checks.delete(lineKey);
+    state.lineSiteChecks = [...checks];
+    saveAdjustments();
+    rerenderAdjustments();
+    return;
+  }
+  // 품목 단가·수량 칸에서 빠져나올 때 값만 정리합니다(견적서 전체 다시 그리기는 포커스·클릭을 방해합니다).
+  const lineEl = lineField(e.target);
+  if (lineEl && lineAdminOn() && modal.open) {
+    refreshTotals(false);
+    return;
+  }
   const key = e.target.dataset?.siteCheck;
   if (key && adminOn() && !sheetContext && e.target.closest("#adjustments, #quote-sheet, [data-sheet-adj]")) {
     const checks = new Set(state.siteChecks);
@@ -2909,13 +3168,7 @@ document.addEventListener("change", (e) => {
     else checks.delete(key);
     state.siteChecks = [...checks];
     saveAdjustments();
-    const q = quoteData(true);
-    if ($("#adjustments")) $("#adjustments").outerHTML = adjustmentHTML(q);
-    const block = $("[data-sheet-adj]");
-    if (modal.open && block) block.outerHTML = `<div class="sheetAdjBody" data-sheet-adj>${adjustmentInnerHTML(q)}</div>`;
-    const sheet = $("#quote-sheet");
-    if (modal.open && sheet) sheet.outerHTML = sheetHTML(q);
-    refreshTotals();
+    rerenderAdjustments();
     return;
   }
   const el = amountField(e.target);
@@ -3123,9 +3376,9 @@ document.onclick = (e) => {
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     case "sv-restart": {
-      const { overrides, siteChecks } = state;
+      const { overrides, siteChecks, lineOverrides, lineSiteChecks } = state;
       state = freshState();
-      Object.assign(state, { overrides, siteChecks });
+      Object.assign(state, { overrides, siteChecks, lineOverrides, lineSiteChecks });
       writeMaterials();
       mode = "survey";
       step = 1;
@@ -3174,6 +3427,8 @@ document.onclick = (e) => {
     case "amt-reset":
       state.overrides = {};
       state.siteChecks = [];
+      state.lineOverrides = {};
+      state.lineSiteChecks = [];
       saveAdjustments("DELETE", 0);
       render();
       // 상세 견적서 창이 떠 있으면 창 안 블록·견적서도 초기화된 값으로 다시 그립니다.

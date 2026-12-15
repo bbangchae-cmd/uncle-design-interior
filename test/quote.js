@@ -510,3 +510,130 @@ test("종류 선택은 등급·면적에 따라 함께 조정된다", () => {
   const big = quote({ area: 40, rooms: 4, extras: ["sash"], variants: { sash: "full" } });
   assert.ok(groupOf(big, "window").amount > groupOf(small, "window").amount);
 });
+
+/* ── 세부 품목(줄) 단위 조정: 단가·수량 직접 수정, 품목 현장 확인 ────────── */
+
+const lineOf = (q, key) => q.groups.flatMap((g) => g.lines).find((l) => l.key === key);
+const groupSum = (q) =>
+  q.groups.reduce((sum, g) => sum + g.lines.filter((l) => !l.siteCheck).reduce((s, l) => s + l.amount, 0), 0);
+
+test("세부 품목 키는 공정::품목 모양이고 이름이 같은 줄은 #2로 구분된다", () => {
+  const q = quote({ ...base, extras: [...base.extras, "sash"], variants: { sash: "partial" } });
+  const electric = groupOf(q, "electric");
+  assert.equal(electric.lines[0].key, `electric::${electric.lines[0].name}`);
+  assert.ok(electric.lines.every((l) => l.key.startsWith("electric::")));
+  const window = groupOf(q, "window").lines.map((l) => l.key);
+  const dupes = window.filter((k) => k.includes("#"));
+  assert.deepEqual(dupes, ["window::KCC 발코니 이중창 250 (고급형)#2"]);
+  // 같은 조건이면 키가 늘 같다
+  assert.deepEqual(quote({ ...base, extras: [...base.extras, "sash"], variants: { sash: "partial" } }).groups.map((g) => g.lines.map((l) => l.key)), q.groups.map((g) => g.lines.map((l) => l.key)));
+});
+
+test("품목 단가·수량을 바꾸면 그 줄 금액·공정 소계·집계표·합계가 다시 계산된다", () => {
+  const plain = quote(base);
+  const target = groupOf(plain, "electric").lines.find((l) => l.name === "2인치 다운라이트");
+  const group = groupOf(plain, "electric").amount;
+  const edited = quote({ ...base, lineOverrides: { [target.key]: { price: 6000, qty: 20 } } });
+  const line = lineOf(edited, target.key);
+  assert.equal(line.price, 6000);
+  assert.equal(line.qty, 20);
+  assert.equal(line.amount, 120_000);
+  assert.equal(line.edited, true);
+  assert.equal(groupOf(edited, "electric").amount, group - target.amount + 120_000);
+  assert.equal(edited.total, plain.total - target.amount + 120_000);
+  // 집계표(6묶음 요약)와 한글 합계도 같은 금액을 본다
+  assert.equal(summaryBreakdown(edited).reduce((s, b) => s + b.amount, 0), edited.total);
+  assert.equal(edited.korean, quote({ ...base, overrides: { electric: groupOf(edited, "electric").amount } }).korean);
+  // 원래 값으로 되돌리면 원래 견적과 같다
+  assert.equal(quote({ ...base, lineOverrides: { [target.key]: { price: target.price, qty: target.qty } } }).total, plain.total);
+});
+
+test("품목 수량만 바꿔도 금액이 수량×단가로 즉시 다시 계산된다", () => {
+  const plain = quote(base);
+  const target = groupOf(plain, "electric").lines.find((l) => l.name === "시공비");
+  const edited = quote({ ...base, lineOverrides: { [target.key]: { price: target.price, qty: target.qty + 2 } } });
+  assert.equal(lineOf(edited, target.key).amount, (target.qty + 2) * target.price);
+  assert.equal(edited.total, plain.total + 2 * target.price);
+});
+
+test("품목 단가는 소수 수량(3.9식)을 그대로 두고 고칠 수 있다", () => {
+  const plain = quote(base);
+  const cabinet = groupOf(plain, "furniture").lines.find((l) => l.qty === 3.9 || l.name.includes("주방가구"));
+  const edited = quote({ ...base, lineOverrides: { [cabinet.key]: { price: 3_000_000, qty: cabinet.qty } } });
+  assert.equal(lineOf(edited, cabinet.key).qty, cabinet.qty);
+  assert.equal(lineOf(edited, cabinet.key).amount, Math.round(cabinet.qty * 3_000_000));
+  assert.equal(edited.total, plain.total - cabinet.amount + Math.round(cabinet.qty * 3_000_000));
+});
+
+test("공정 총액 조정이 있으면 품목 수정분 위에 그 금액이 최종값이 된다", () => {
+  const plain = quote(base);
+  const target = groupOf(plain, "electric").lines.find((l) => l.name === "2인치 다운라이트");
+  const both = quote({
+    ...base,
+    overrides: { electric: 5_000_000 },
+    lineOverrides: { [target.key]: { price: 6000, qty: 20 } },
+  });
+  assert.equal(groupOf(both, "electric").amount, 5_000_000);
+  // 공정 조정을 풀면 품목 수정분이 그대로 남는다
+  const lineOnly = quote({ ...base, lineOverrides: { [target.key]: { price: 6000, qty: 20 } } });
+  const noOverride = quote({ ...base, overrides: {}, lineOverrides: { [target.key]: { price: 6000, qty: 20 } } });
+  assert.equal(groupOf(lineOnly, "electric").amount, groupOf(noOverride, "electric").amount);
+});
+
+test("품목 현장 확인은 그 줄만 합계에서 빼고 같은 공정의 다른 품목은 남긴다", () => {
+  const plain = quote(base);
+  const target = groupOf(plain, "electric").lines.find((l) => l.name === "2인치 다운라이트");
+  const group = groupOf(plain, "electric").amount;
+  const checked = quote({ ...base, lineSiteChecks: [target.key, target.key] });
+  assert.equal(checked.lineSiteCheckCount, 1);
+  assert.deepEqual(checked.lineSiteCheckItems, [
+    { key: target.key, name: "2인치 다운라이트", spec: target.spec, no: 2, label: "전기·조명공사" },
+  ]);
+  assert.equal(lineOf(checked, target.key).siteCheck, true);
+  assert.equal(groupOf(checked, "electric").amount, group - target.amount);
+  assert.equal(checked.total, plain.total - target.amount);
+  assert.equal(checked.siteCheckNote, "현장 확인 1개 품목 별도");
+  assert.equal(checked.siteCheckCount, 0);
+  // 합계는 품목 금액을 뺀 값과 같고, 남은 품목 금액 합과도 같다
+  assert.equal(groupSum(checked), checked.subtotal);
+  assert.equal(summaryBreakdown(checked).reduce((s, b) => s + b.amount, 0), checked.total);
+});
+
+test("공정 현장 확인과 품목 현장 확인은 개수를 합쳐 안내하고 모두 합계에서 뺀다", () => {
+  const plain = quote(base);
+  const a = groupOf(plain, "electric").lines.find((l) => l.name === "T5 간접조명");
+  const b = groupOf(plain, "electric").lines.find((l) => l.name === "시공비");
+  const both = quote({ ...base, siteChecks: ["bath"], lineSiteChecks: [a.key, b.key] });
+  assert.equal(both.siteCheckCount, 1);
+  assert.equal(both.lineSiteCheckCount, 2);
+  assert.equal(both.siteCheckItemCount, 3);
+  assert.equal(both.siteCheckNote, "현장 확인 3개 항목 별도 (공정 1개 · 품목 2개)");
+  assert.equal(both.total, plain.total - groupOf(plain, "bath").amount - a.amount - b.amount);
+  // 공정 단위 확인만 있으면 예전과 같은 문구
+  // 공정 단위 확인만 있으면 예전과 같은 문구
+  assert.equal(quote({ ...base, siteChecks: ["bath"] }).siteCheckNote, "현장 확인 1개 공정 별도");
+  assert.equal(quote(base).siteCheckNote, "");
+});
+
+test("품목 조정은 안내줄(l.info)을 건드리지 않고 잘못된 값은 무시한다", () => {
+  const info = quote({ ...base, extras: [...base.extras, "insulation"] });
+  const row = groupOf(info, "demolition").lines.find((l) => l.info);
+  assert.ok(row);
+  const after = quote({
+    ...base,
+    extras: [...base.extras, "insulation"],
+    lineOverrides: { [row.key]: { price: 999_999, qty: 9 } },
+    lineSiteChecks: [row.key],
+  });
+  const same = groupOf(after, "demolition").lines.find((l) => l.key === row.key);
+  assert.equal(same.info, true);
+  assert.equal(same.amount, 0);
+  assert.equal(after.lineSiteCheckCount, 0);
+  assert.equal(after.total, info.total);
+  // 모양이 틀린 품목 조정은 아무 효과가 없다
+  const junk = quote({ ...base, lineOverrides: { "electric::없는 품목": { price: 1, qty: 1 } }, lineSiteChecks: ["electric::없는 품목"] });
+  assert.equal(junk.total, quote(base).total);
+  assert.equal(junk.lineSiteCheckCount, 0);
+  const badPrice = quote({ ...base, lineOverrides: { "electric::시공비": { price: -5, qty: 1 } } });
+  assert.equal(lineOf(badPrice, "electric::시공비").price, quote(base).groups.find((g) => g.key === "electric").lines.find((l) => l.name === "시공비").price);
+});
