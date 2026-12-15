@@ -42,6 +42,7 @@ import {
   Plus,
 } from "lucide";
 import {
+  stages,
   buildings,
   grades,
   processes,
@@ -544,10 +545,17 @@ function refreshMaterials() {
 // ── 관리자 전용: 공정별 금액 확인·직접 수정 ──────────────────────────────
 const groupAmount = (key) => quoteData().groups.find((g) => g.key === key)?.amount ?? 0;
 const baseGroupAmount = (key) =>
-  quote({ ...state, overrides: {} }).groups.find((g) => g.key === key)?.amount ?? 0;
+  quote({ ...state, overrides: {}, siteChecks: [] }).groups.find((g) => g.key === key)?.amount ?? 0;
 const overrideCount = () => Object.keys(state.overrides || {}).length;
 
+const siteNote = (q) => q.siteCheckCount ? `현장 확인 ${q.siteCheckCount}개 공정 별도` : "";
+const siteToggle = (g) => adminOn() && !sheetContext
+  ? `<label class="siteToggle"><input type="checkbox" data-site-check="${g.key}" ${g.siteCheck ? "checked" : ""} aria-label="${esc(g.label)} 현장 확인">현장 확인</label>`
+  : "";
+const stagePrice = (g) => g.siteCheck ? "현장 확인 후" : num(g.amount);
+
 function amountInput(g) {
+  if (g.siteCheck) return '<strong class="sitePending">현장 확인 후</strong>';
   return `<label class="admAmtIn"><input type="number" min="0" step="1" inputmode="numeric" data-amt="${g.key}" value="${Math.round(g.amount)}" aria-label="${esc(g.label)} 금액(원)"><em>원</em></label>`;
 }
 
@@ -557,7 +565,7 @@ function amountEditorHTML(q) {
 <div class="adminHeading"><h3>14개 공정 금액 조정</h3><span data-adj-count>${n ? `${n}개 공정 조정 적용 중` : "조정 없음"}</span></div>
 <div class="admAmtGrid">${q.groups
     .map(
-      (g) => `<div class="admAmtRow"><span class="admAmtName">${g.no}. ${esc(g.label)}</span>${amountInput(g)}</div>`,
+      (g) => `<div class="admAmtRow${g.siteCheck ? " siteChecked" : ""}"><div class="siteHeading"><span class="admAmtName">${g.no}. ${esc(g.label)}</span>${siteToggle(g)}</div>${amountInput(g)}</div>`,
     )
     .join("")}</div>
 <div class="admAmtBtns">${B("amt-reset", "조정 전체 초기화")}</div>
@@ -599,23 +607,88 @@ const freshState = () => ({
   materials: {},
 });
 let state = freshState();
+const SITE_KEY = "uncle-quote-site-checks";
+const overridePath = "/api/overrides";
+let overrideRevision = 0;
+let overrideTimer;
+let overrideWrites = Promise.resolve();
+
+function readChecks() {
+  try {
+    const keys = JSON.parse(localStorage.getItem(SITE_KEY) || "[]");
+    return stages.filter((g) => Array.isArray(keys) && keys.includes(g.key)).map((g) => g.key);
+  } catch {
+    return [];
+  }
+}
+
+function cancelOverrideTimer() {
+  clearTimeout(overrideTimer);
+  overrideRevision++;
+}
+
+// Take a snapshot before an inquiry preview can temporarily replace state.
+// Serialize writes so a pending PUT cannot finish after a reset on this device.
+function saveAdjustments(method = "PUT", delay = 600) {
+  if (!adminOn() || sheetContext) return;
+  cancelOverrideTimer();
+  writeOverrides();
+  const revision = overrideRevision;
+  const body = method === "PUT" ? { overrides: state.overrides, siteChecks: state.siteChecks } : undefined;
+  const enqueue = () => {
+    overrideWrites = overrideWrites.then(async () => {
+      if (!adminOn() || revision !== overrideRevision) return;
+      const result = await apiSend(method, overridePath, body);
+      if (!result?.ok) console.warn("공정 조정 저장 실패");
+    });
+  };
+  if (delay) overrideTimer = setTimeout(enqueue, delay);
+  else enqueue();
+}
+
+async function loadAdjustments() {
+  if (!adminOn()) return;
+  const revision = ++overrideRevision;
+  await overrideWrites;
+  if (!adminOn() || revision !== overrideRevision) return;
+  const result = await apiGet(overridePath);
+  if (!adminOn() || revision !== overrideRevision) return;
+  if (!result?.ok || !result.overrides) {
+    console.warn("공정 조정 조회 실패");
+    return;
+  }
+  const checks = result.siteChecks ?? [];
+  if (!result.updatedAt || (!Object.keys(result.overrides).length && !checks.length)) {
+    if (Object.keys(state.overrides).length || state.siteChecks.length) saveAdjustments("PUT", 0);
+    return;
+  }
+  state.overrides = result.overrides;
+  state.siteChecks = checks;
+  writeOverrides();
+}
+
 const OVERRIDE_KEY = "uncle-quote-amount-overrides";
 function readOverrides() {
   try {
     const saved = JSON.parse(localStorage.getItem(OVERRIDE_KEY) || "{}");
-    return saved && typeof saved === "object" ? saved : {};
+    return Object.fromEntries(stages.flatMap(({ key }) => {
+      const value = saved?.[key];
+      return Number.isInteger(value) && value >= 0 && value <= 10_000_000_000 ? [[key, value]] : [];
+    }));
   } catch {
     return {};
   }
 }
 function writeOverrides() {
   try {
+    localStorage.setItem(SITE_KEY, JSON.stringify(state.siteChecks));
     localStorage.setItem(OVERRIDE_KEY, JSON.stringify(state.overrides || {}));
   } catch {
     /* 저장 공간이 없으면 화면에만 반영합니다. */
   }
 }
 state.overrides = readOverrides();
+state.siteChecks = readChecks();
 // 고른 인기 자재도 이 기기에 기억해 둡니다.
 const MATERIAL_KEY = "uncle-quote-materials";
 function readMaterials() {
@@ -711,7 +784,7 @@ function saveView() {
   try {
     localStorage.setItem(
       VIEW_KEY,
-      JSON.stringify({ v: 1, mode, step, state: { ...state, overrides: undefined } }),
+      JSON.stringify({ v: 1, mode, step, state: { ...state, siteChecks: undefined, overrides: undefined } }),
     );
   } catch {
     /* 저장 공간이 없으면 화면에만 반영합니다. */
@@ -727,6 +800,7 @@ if (savedView) {
     restoredHint = "지난번에 고른 조건을 불러왔어요";
   }
   answers.overrides = state.overrides;
+  answers.siteChecks = state.siteChecks;
   state = answers;
 }
 
@@ -869,7 +943,8 @@ function applyView(s) {
   else window.scrollTo(0, 0);
 }
 
-const quoteData = () => quote(state);
+const quoteData = (adminSheet = false) =>
+  quote(adminOn() && (mode === "detail" || adminSheet) ? state : { ...state, overrides: {}, siteChecks: [] });
 const scopeLabel = (scope = state.scope) =>
   scope === "partial" ? "부분 시공" : "전체 올수리";
 const countOf = (e) =>
@@ -1125,6 +1200,7 @@ function adjustmentHTML(q) {
 <div class="adminHeading"><h1>세밀조정</h1><span>VAT 별도</span></div>
 <p class="adminMeta">${metaLine(q.meta)} · ${styles[state.style]}</p>
 <div class="adminTotal" aria-live="polite"><strong data-total>${won(q.total)}</strong><span data-korean>${q.korean}</span></div>
+${q.siteCheckCount ? `<div class="siteNote">${siteNote(q)}</div>` : ""}
 <div class="admBuckets">${summaryBreakdown(q).map((b) =>
     `<div class="admBucket"><span>${esc(b.label)}</span><strong data-bucket="${b.key}">${won(b.amount)}</strong></div>`
   ).join("")}</div>
@@ -1584,6 +1660,9 @@ function summaryText(q) {
       state.startDate ? ` · ${completionLabel(state.startDate, q.duration.days)}` : ""
     }`,
     `합계금액(VAT별도): ${q.korean} / ₩${num(q.total)}`,
+    ...(adminOn() && q.siteCheckCount
+      ? [siteNote(q), ...q.siteCheckGroups.map((g) => `🟦 ${g.label}: 현장 확인 후`)]
+      : []),
     `예상 공사 기간: ${q.duration.label} · ${q.warranty.label}`,
     ``,
     `[포함 공정 & 주요 자재]`,
@@ -1686,6 +1765,7 @@ ${sheetContext ? `<div class="qs-line qs-inq">의뢰건 : ${esc(sheetContext.nam
 </tbody></table>
 </div>
 <div class="qs-sum"><span>합계금액 (VAT별도)</span><strong>${q.korean}</strong><b>₩${num(q.total)}</b></div>
+${q.siteCheckCount ? `<div class="siteNote">${siteNote(q)}</div>` : ""}
 <div class="qs-mat"><h3>선택 자재 (오늘의집 인기 자재)</h3>
 <table class="qs-mat-table"><thead><tr><th>구분</th><th>선택 자재</th><th>기본 자재</th><th>차액</th></tr></thead><tbody>${q.meta.materials
     .map(
@@ -1702,14 +1782,16 @@ ${tableHead()}
 ${q.activeGroups
     .map(
       (g) =>
-        `<tr><td class="l">${g.no}. ${g.label}</td><td></td><td class="c">1.0</td><td class="c">식</td><td></td><td class="r">${num(g.amount)}</td><td class="rem"></td></tr>`,
+        `<tr class="${g.siteCheck ? "siteChecked" : ""}"><td class="l">${g.no}. ${g.label}</td><td>${siteToggle(g)}</td><td class="c">1.0</td><td class="c">식</td><td></td><td class="r">${stagePrice(g)}</td><td class="rem"></td></tr>`,
     )
     .join("")}
 <tr class="qs-grand"><td colspan="5" class="c">합　계</td><td class="r">${num(q.total)}</td><td class="rem"></td></tr>
 </tbody></table>
 ${q.activeGroups
     .map(
-      (g) => `<table class="qs-table qs-detail">
+      (g) => g.siteCheck
+        ? `<table class="qs-table qs-detail"><tbody><tr class="siteChecked"><td>${g.no}. ${g.label}</td><td class="r">현장 확인 후</td></tr></tbody></table>`
+        : `<table class="qs-table qs-detail">
 ${tableHead()}
 <tbody>
 <tr class="qs-proc"><td colspan="7">${g.no}. ${g.label}</td></tr>
@@ -1719,7 +1801,7 @@ ${g.lines
             `<tr${l.info ? ' class="qs-info"' : ""}><td class="l">${esc(l.name)}</td><td class="l spec">${esc(l.spec)}</td><td class="c">${l.info ? "" : num1(l.qty)}</td><td class="c">${esc(l.unit)}</td><td class="r">${l.info ? "" : num(l.price)}</td><td class="r">${l.info ? "별도 실비" : num(l.amount)}</td><td class="rem">${esc(l.note)}</td></tr>`,
         )
         .join("")}
-<tr class="qs-sub"><td colspan="5" class="c">계</td><td class="r">${num(g.amount)}</td><td class="rem"></td></tr>
+<tr class="qs-sub"><td colspan="5" class="c">계</td><td class="r">${stagePrice(g)}</td><td class="rem"></td></tr>
 </tbody></table>`,
     )
     .join("")}
@@ -1735,7 +1817,7 @@ ${sheetNotes(q).map((n) => n + "<br>").join("")}
 }
 
 function download() {
-  const q = quoteData();
+  const q = quoteData(true);
   const banner = sheetContext
     ? `<div class="inqSheetBar">${I("inbox")}<div><strong>의뢰건 견적서 · ${esc(sheetContext.name)}${sheetContext.sample ? " [샘플]" : ""}</strong><span>${esc(sheetContext.at)} 접수 · 접수번호 ${esc(sheetContext.id)} · 지금 단가로 다시 계산한 금액입니다</span></div><button type="button" class="inqSheetBack" data-do="sheet-back">세밀조정으로 돌아가기</button></div>`
     : "";
@@ -1745,7 +1827,7 @@ ${sheetHTML(q)}`;
 }
 
 function saveQuotePng() {
-  const q = quoteData();
+  const q = quoteData(true);
   const m = q.meta;
   const dateStr = new Date().toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
   const W = 1240;
@@ -1762,7 +1844,7 @@ function saveQuotePng() {
   const HEAD = 58;
   const PROC = 42;
   const ROW = 40;
-  const totalLines = q.activeGroups.reduce((s, g) => s + g.lines.length, 0);
+  const totalLines = q.activeGroups.reduce((s, g) => s + (g.siteCheck ? 0 : g.lines.length), 0);
   const H =
     PAD +
     78 + // title
@@ -1770,7 +1852,8 @@ function saveQuotePng() {
     64 + // total bar
     20 +
     HEAD + 38 + 38 + q.activeGroups.length * ROW + ROW + 24 +
-    q.activeGroups.length * (HEAD + PROC + ROW + 16) + totalLines * ROW +
+    q.activeGroups.length * (ROW + 16) +
+    (q.activeGroups.length - q.siteCheckCount) * (HEAD + PROC) + totalLines * ROW +
     160;
   const c = document.createElement("canvas");
   c.width = W;
@@ -1841,13 +1924,18 @@ function saveQuotePng() {
   font(19, "800");
   ctx.fillText(`₩${num(q.total)}`, PAD + TW - 16, y + 27);
   ctx.textAlign = "left";
+  if (q.siteCheckCount) {
+    font(14, "700");
+    ctx.fillStyle = "#1d4ed8";
+    ctx.fillText(siteNote(q), PAD + 16, y + 68);
+  }
   y += 64 + 20;
 
-  const cell = (text, i, bold, align) => {
+  const cell = (text, i, bold, align, checked) => {
     const x = X[i];
     const w = CW[i];
     font(13, bold ? "700" : "500");
-    ctx.fillStyle = "#22222a";
+    ctx.fillStyle = checked ? "#1d4ed8" : "#22222a";
     ctx.textAlign = align || "left";
     const tx = align === "right" ? x + w - 8 : align === "center" ? x + w / 2 : x + 6;
     ctx.fillText(String(text).slice(0, 34), tx, y + ROW / 2);
@@ -1875,12 +1963,13 @@ function saveQuotePng() {
     }
     y += h;
   };
-  const gridRow = (cells, bg) => {
+  const gridRow = (cells, bg, checked = false) => {
     if (bg) {
       ctx.fillStyle = bg;
       ctx.fillRect(PAD, y, TW, ROW);
     }
-    ctx.strokeStyle = "#d8d8e0";
+    ctx.strokeStyle = checked ? "#bfdbfe" : "#d8d8e0";
+    if (checked) ctx.strokeRect(PAD, y, TW, ROW);
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(PAD, y + ROW);
@@ -1888,7 +1977,7 @@ function saveQuotePng() {
     ctx.stroke();
     cells.forEach((v, i) => {
       if (v !== null && v !== undefined && v !== "")
-        cell(v, i, i === 0, i >= 2 && i <= 5 ? (i === 2 || i === 3 ? "center" : "right") : "left");
+        cell(v, i, i === 0, i >= 2 && i <= 5 ? (i === 2 || i === 3 ? "center" : "right") : "left", checked);
     });
     for (let i = 1; i < 7; i += 1) {
       ctx.strokeStyle = "#e6e6ee";
@@ -1916,12 +2005,17 @@ function saveQuotePng() {
   ctx.fillText("■ 인 테 리 어 공 사", PAD + 10, y + 19);
   y += 38;
   q.activeGroups.forEach((g) => {
-    gridRow([`${g.no}. ${g.label}`, "", "1.0", "식", "", num(g.amount), ""]);
+    gridRow([`${g.no}. ${g.label}`, "", "1.0", "식", "", stagePrice(g), ""], g.siteCheck ? "#eff6ff" : null, g.siteCheck);
   });
   gridRow(["합　계", "", "", "", "", num(q.total), ""], "#eef2e8");
   y += 24;
 
   q.activeGroups.forEach((g) => {
+    if (g.siteCheck) {
+      gridRow([`${g.no}. ${g.label}`, "", "", "", "", stagePrice(g), ""], "#eff6ff", true);
+      y += 16;
+      return;
+    }
     headRow(HEAD);
     ctx.fillStyle = "#ffff00";
     ctx.fillRect(PAD, y, TW, PROC);
@@ -1990,7 +2084,7 @@ function copyText(txt) {
 }
 
 function copyQuoteText() {
-  const txt = summaryText(quoteData());
+  const txt = summaryText(quoteData(true));
   copyText(txt).then((ok) =>
     alert(
       ok
@@ -2108,7 +2202,7 @@ function project() {
     try {
       localStorage.setItem(
         key,
-        JSON.stringify({ state, label: `${state.building} ${state.area}평 · ${state.grade}` }),
+        JSON.stringify({ state: { ...state, overrides: undefined, siteChecks: undefined }, label: `${state.building} ${state.area}평 · ${state.grade}` }),
       );
       show("저장 완료", "<p>내 프로젝트에서 다시 불러올 수 있습니다.</p>");
     } catch {
@@ -2117,7 +2211,7 @@ function project() {
   };
   if (saved)
     $("[data-do=load]").onclick = () => {
-      state = { ...state, ...saved.state };
+      state = { ...state, ...saved.state, overrides: state.overrides, siteChecks: state.siteChecks };
       modal.close();
       render();
     };
@@ -2200,7 +2294,9 @@ function adminLogin(message = "") {
     if (res?.ok) {
       adminPass = pw;
       rememberAdminPass(pw);
-      adminEntry();
+      await loadAdjustments();
+      if (adminOn() && modal.open && e.target.isConnected) adminEntry();
+      else render();
     } else {
       $("#adminMsg").textContent =
         res?.status === 401 || res?.error === "비밀번호가 올바르지 않습니다."
@@ -2431,9 +2527,9 @@ function restoreSheetState(silent = false) {
 function loadInquiryState(i) {
   const inq = (inquiries || [])[i];
   if (!inq) return;
-  const prevOverrides = state.overrides;
+  const { overrides, siteChecks } = state;
   state = sanitizeState(inq.state || {});
-  state.overrides = prevOverrides;
+  Object.assign(state, { overrides, siteChecks });
   writeMaterials();
   mode = "detail";
   presetFlash = "";
@@ -2570,15 +2666,15 @@ function adminPassword() {
   };
 }
 
-// ── 관리자: 공정별 금액 직접 수정 (즉시 총액 반영 + 이 브라우저에 저장) ──────
+// ── 관리자: 공정별 금액 직접 수정 (즉시 총액 반영 + 관리자 기기 간 동기화) ──────
 function setAmountOverride(key, raw) {
   if (raw === "" || raw === null || raw === undefined) return;
-  const amount = Math.max(0, Math.round(Number(raw) || 0));
+  const amount = Math.min(10_000_000_000, Math.max(0, Math.round(Number(raw) || 0)));
   const overrides = { ...(state.overrides || {}) };
   if (amount === baseGroupAmount(key)) delete overrides[key];
   else overrides[key] = amount;
   state.overrides = overrides;
-  writeOverrides();
+  saveAdjustments();
 }
 
 function refreshTotals() {
@@ -2667,9 +2763,9 @@ function removePlan(i) {
 function loadPlan(i) {
   const plan = compare[i];
   if (!plan) return;
-  const prevOverrides = state.overrides;
+  const { overrides, siteChecks } = state;
   state = sanitizeState(plan.state);
-  state.overrides = prevOverrides;
+  Object.assign(state, { overrides, siteChecks });
   writeMaterials();
   mode = "survey";
   step = 5;
@@ -2686,9 +2782,9 @@ function loadPlan(i) {
 function applyPreset(key) {
   const p = presets.find((x) => x.key === key);
   if (!p) return;
-  const prevOverrides = state.overrides;
+  const { overrides, siteChecks } = state;
   state = sanitizeState({ ...state, ...p.input, preset: p.key });
-  state.overrides = prevOverrides;
+  Object.assign(state, { overrides, siteChecks });
   state.materials = { ...(p.input.materials || {}) };
   writeMaterials();
   mode = "survey";
@@ -2758,9 +2854,24 @@ document.addEventListener("input", (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  const key = e.target.dataset?.siteCheck;
+  if (key && adminOn() && !sheetContext && e.target.closest("#adjustments, #quote-sheet")) {
+    const checks = new Set(state.siteChecks);
+    if (e.target.checked) checks.add(key);
+    else checks.delete(key);
+    state.siteChecks = [...checks];
+    saveAdjustments();
+    const q = quoteData(true);
+    if ($("#adjustments")) $("#adjustments").outerHTML = adjustmentHTML(q);
+    const sheet = $("#quote-sheet");
+    if (modal.open && sheet) sheet.outerHTML = sheetHTML(q);
+    refreshTotals();
+    return;
+  }
   const el = amountField(e.target);
   if (!el || !adminOn() || mode !== "detail") return;
-  setAmountOverride(el.dataset.amt, el.value);
+  // input already saved this edit. Blurring after the debounce must not send another PUT.
+  if (Number(el.value) !== groupAmount(el.dataset.amt)) setAmountOverride(el.dataset.amt, el.value);
   el.value = Math.round(groupAmount(el.dataset.amt));
   refreshTotals();
 });
@@ -2957,9 +3068,9 @@ document.onclick = (e) => {
       render();
       return window.scrollTo({ top: 0, behavior: "smooth" });
     case "sv-restart": {
-      const prevOverrides = state.overrides;
+      const { overrides, siteChecks } = state;
       state = freshState();
-      state.overrides = prevOverrides;
+      Object.assign(state, { overrides, siteChecks });
       writeMaterials();
       mode = "survey";
       step = 1;
@@ -3007,7 +3118,8 @@ document.onclick = (e) => {
       return copyQuoteText();
     case "amt-reset":
       state.overrides = {};
-      writeOverrides();
+      state.siteChecks = [];
+      saveAdjustments("DELETE", 0);
       render();
       return;
     case "admin-pw":
@@ -3069,6 +3181,7 @@ window.addEventListener("popstate", (e) => {
 const adminRouteWanted = () => adminRoute(new URL(location.href));
 
 function logout() {
+  cancelOverrideTimer();
   modal.replaceChildren();
   adminPass = "";
   forgetAdminPass();
@@ -3116,6 +3229,7 @@ async function checkRestoredAdmin() {
   if (!adminRestored) return;
   if (res?.ok) {
     adminRestored = false;
+    await loadAdjustments();
     render();
     return;
   }

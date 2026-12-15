@@ -6,7 +6,7 @@
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS, GET, PATCH, DELETE",
+  "Access-Control-Allow-Methods": "POST, OPTIONS, GET, PUT, PATCH, DELETE",
   "Access-Control-Allow-Headers": "Content-Type, X-Admin-Password",
   "Access-Control-Max-Age": "86400",
 };
@@ -507,6 +507,46 @@ async function handleAI(request, env) {
   }
 }
 
+const OVERRIDE_KEY = "amount_overrides";
+const stageKeys = new Set([
+  "demolition", "electric", "window", "door", "carpentry", "film", "tile",
+  "bath", "paint", "wallpaper", "flooring", "furniture", "facility", "overhead",
+]);
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+async function handleOverrides(request, env) {
+  const { method } = request;
+  const body = request.body ? await request.json().catch(() => null) : undefined;
+  if (!(await isAdmin(env, passwordFrom(request, body)))) return json({ ok: false }, 401);
+  if (body !== undefined && !isRecord(body)) return json({ ok: false }, 400);
+  const kv = env.UNCLE_CONFIG;
+  if (method === "GET") {
+    const saved = JSON.parse((await kv.get(OVERRIDE_KEY)) || "{}");
+    return json({
+      ok: true,
+      overrides: saved.overrides ?? {},
+      siteChecks: saved.siteChecks ?? [],
+      updatedAt: saved.updatedAt ?? null,
+    });
+  }
+  if (method === "DELETE") {
+    await kv.delete(OVERRIDE_KEY);
+    return json({ ok: true, overrides: {}, siteChecks: [] });
+  }
+  if (method !== "PUT") return json({ ok: false }, 405);
+  const { overrides, siteChecks = [] } = body || {};
+  if (
+    !isRecord(overrides) ||
+    !Object.entries(overrides).every(([key, value]) =>
+      stageKeys.has(key) && Number.isInteger(value) && value >= 0 && value <= 10_000_000_000
+    ) ||
+    !Array.isArray(siteChecks) || !siteChecks.every((key) => stageKeys.has(key))
+  ) return json({ ok: false }, 400);
+  const saved = { overrides, siteChecks: [...new Set(siteChecks)], updatedAt: new Date().toISOString() };
+  await kv.put(OVERRIDE_KEY, JSON.stringify(saved));
+  return json({ ok: true, ...saved });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -515,6 +555,7 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: CORS });
     }
+    if (path === "/api/overrides") return handleOverrides(request, env);
     if (path === "/config") return handleConfig(request, env);
     if (path === "/change-password") return handleChangePassword(request, env);
     if (path === "/api/inquiries") return handleInquiries(request, env, "");

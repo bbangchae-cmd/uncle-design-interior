@@ -1875,3 +1875,34 @@ dialog.workDialog { width: min(940px,94vw); max-width: 94vw; max-height: 88dvh; 
   .photoGrid { grid-template-columns: minmax(0,1fr) }
   .styleThumbs { grid-template-columns: repeat(2,minmax(0,1fr)) }
 }
+
+/* 관리자 공정별 현장 확인 */
+.siteHeading { display:flex; align-items:center; justify-content:space-between; gap:3px }
+.siteToggle { display:inline-flex; flex:none; align-items:center; gap:3px; font-size:11px; white-space:nowrap; cursor:pointer }
+.siteToggle input[type=checkbox] { appearance:auto; width:14px; height:14px; min-height:0; margin:0; padding:0; accent-color:#1d4ed8 }
+.sitePending { display:grid; place-items:center; min-height:42px; font-size:14px }
+.siteNote { color:#1d4ed8; font-size:13px; font-weight:700; margin:4px 0 }
+.admAmtGrid .siteChecked, .qs-table .siteChecked, .qs-table .siteChecked td {
+  background:#eff6ff !important;
+  color:#1d4ed8 !important;
+  border-color:#bfdbfe !important;
+  box-shadow:inset 0 0 0 1px #bfdbfe;
+  print-color-adjust:exact !important;
+  -webkit-print-color-adjust:exact !important;
+}
+@media print {
+  .siteToggle { display:none !important }
+}
+.dashboard .admAmtRow { position:relative }
+.dashboard .admAmtIn, .dashboard .sitePending { margin-right:32px }
+.dashboard .siteToggle input[type=checkbox] {
+  position:absolute;
+  bottom:calc(.4em + 2px);
+  right:3px;
+  height:40px;
+  width:22px;
+  cursor:pointer;
+}
+@media(max-width:920px) {
+  .dashboard .siteToggle input[type=checkbox] { bottom:1px }
+}
