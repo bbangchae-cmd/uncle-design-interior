@@ -1228,7 +1228,7 @@ main.surveyMain{display:block;max-width:1140px;margin:1.3vw auto;padding:0 .4vw}
 .svChips span{background:#f1f5f9;border:1px solid #e8e8f0;color:#374151;border-radius:99px;padding:.35em .8em;font-size:.82em;font-weight:700;line-height:1.4}
 .svExtras{margin:-.35em 0 1em;font-size:.82em;color:#4b5563;line-height:1.45}
 /* 희망 시공 일정 · 미니 달력 (설문 4단계 맨 아래 / 상세 견적 4번) */
-.schedField{margin-top:.2em}
+.schedField{margin-top:.2em;max-width:540px;margin-left:auto;margin-right:auto}
 .calCard{background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:10px 10px 8px;box-shadow:0 2px 10px rgba(15,23,42,.04)}
 .calHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .calTitle{font-size:.98em;font-weight:850;color:#0f172a;letter-spacing:-.01em}
@@ -1428,7 +1428,7 @@ dialog .admAmtIn input{padding:.16em 0;margin:0;border:0;border-radius:0;backgro
 .presetCard svg{width:1.1em;height:1.1em;color:#4338ca;flex:none}
 .presetCard strong{font-size:.86em;font-weight:850;letter-spacing:-.03em;color:#111827;line-height:1.25}
 .presetCard small{font-size:.72em;color:#4b5563;font-weight:600;line-height:1.35;word-break:keep-all}
-.presetCard:hover{border-color:#b9b7d4}
+@media (hover:hover){.presetCard:hover{border-color:#b9b7d4}}
 .presetCard.on{border-color:#3730a3;background:#f5f3ff;box-shadow:0 0 0 1px #3730a3 inset}
 
 /* 플랜 비교함 — 결과 제목 오른쪽 끝(제목 위 킬러 줄 우측)의 작은 버튼 2개 */
