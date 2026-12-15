@@ -1,13 +1,18 @@
+:root {
+  color-scheme: light only;
+}
+html, body {
+  background: #f8fafc;
+  color: #111827;
+}
 * {
   box-sizing: border-box;
 }
 body {
-  background: #f8fafc;
   margin: 0;
   font:
     500 clamp(12px, 0.91vw, 16px) "Pretendard Variable",
     sans-serif;
-  color: #111827;
   letter-spacing: -0.025em;
 }
 button,
@@ -55,7 +60,7 @@ svg {
   flex: none;
 }
 header {
-  background: white;
+  background: #ffffff;
   padding: 0 2%;
   height: clamp(60px, 4.1vw, 80px);
   box-shadow: 0 2px 12px #1111;
@@ -66,6 +71,8 @@ header button {
   white-space: nowrap;
 }
 header .brand {
+  background: #ffffff;
+  border: 0;
   flex: none;
   min-height: 44px;
   padding: 0;
@@ -1851,8 +1858,15 @@ main.dashboard {
 .styleThumbs, .photoGrid { display: grid; gap: 10px; grid-template-columns: repeat(4,minmax(0,1fr)); margin-top: 14px }
 .photoGrid { grid-template-columns: repeat(2,minmax(0,1fr)) }
 :is(.styleThumbs,.photoGrid) figure { position: static; margin: 0 }
-:is(.styleThumbs,.photoGrid) figure img { display: block; width: 100%; height: auto; border-radius: 10px }
-.styleThumbs figure img { aspect-ratio: 1.35; object-fit: cover }
+:is(.styleThumbs,.photoGrid) figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 10px;
+}
 :is(.styleThumbs,.photoGrid) figcaption { padding: 5px 0; text-align: center; font-size: .86em; font-weight: 750 }
 dialog.workDialog { width: min(940px,94vw); max-width: 94vw; max-height: 88dvh; overscroll-behavior: contain }
 .workDialog .close { position: sticky; top: 0; z-index: 2; background: white }
