@@ -14,6 +14,8 @@ import {
   duration,
   extraAmount,
   furnitureAmount,
+  variantOf,
+  variantLabel,
   WARRANTY,
   summaryBreakdown,
 } from "../src/model.js";
@@ -61,19 +63,20 @@ test("견적서는 실제 견적서와 같은 14개 공정으로 구성된다", 
 
 test("전체 올수리 표준형 30평은 평당 200만 원 수준이다", () => {
   const q = quote(base);
-  assert.equal(q.total, 59_783_500);
+  assert.equal(q.total, 58_883_500);
   assert.equal(q.subtotal, q.total);
   const perPyeong = q.total / base.area;
   assert.ok(perPyeong > 1_950_000 && perPyeong < 2_050_000, String(perPyeong));
-  assert.equal(q.korean, "일금 오천구백칠십팔만 삼천오백 원");
+  assert.equal(q.korean, "일금 오천팔백팔십팔만 삼천오백 원");
 });
 
 test("등급별 평당 단가가 실제 시공 범위에서 유지된다", () => {
-  assert.equal(quote({ ...base, grade: "실속형" }).total, 49_232_000);
-  assert.equal(quote({ ...base, grade: "고급형" }).total, 72_209_000);
+  assert.equal(quote({ ...base, grade: "실속형" }).total, 48_532_000);
+  assert.equal(quote({ ...base, grade: "고급형" }).total, 71_109_000);
   const per = (g) => quote({ ...base, grade: g }).total / base.area;
   assert.ok(per("실속형") > 1_600_000 && per("실속형") < 1_650_000);
-  assert.ok(per("고급형") > 2_400_000 && per("고급형") < 2_600_000);
+  // 창호 미선택(기존 창호 유지)이면 창호 철거·장비비가 빠져 등급 단가의 약 95% 수준입니다.
+  assert.ok(per("고급형") > 2_300_000 && per("고급형") < 2_600_000, String(per("고급형")));
 });
 
 test("39평 표준형에 모든 추가 공정을 넣으면 실제 견적서 규모(8~9천만 원)가 된다", () => {
@@ -84,7 +87,7 @@ test("39평 표준형에 모든 추가 공정을 넣으면 실제 견적서 규�
     extras: [...furnitureKeys, ...extras.map((e) => e.key)],
     counts: { fan: 3, wardrobe: 1 },
   });
-  assert.equal(q.total, 89_086_500);
+  assert.equal(q.total, 88_686_500);
   assert.deepEqual(
     q.groups.map((g) => g.no),
     [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
@@ -438,4 +441,72 @@ test("오늘의집 인기 자재 선택은 평수·개소 비례로 총액에 �
 
   // 범위를 벗어난 선택은 기본 자재로 돌아간다
   assert.equal(quote({ ...base, materials: { floor: 99 } }).materialsDelta, 0);
+});
+
+/* ── 창호(샷시)·중문 종류 선택 ─────────────────────────────────────────── */
+
+test("창호는 부분·전체·프리미엄 중에서 교체 범위를 고른다", () => {
+  const none = quote(base);
+  const of = (variant) =>
+    quote({ ...base, extras: [...base.extras, "sash"], variants: variant ? { sash: variant } : {} });
+  const win = (q) => groupOf(q, "window");
+
+  // 미선택(기존 창호 유지): 창호공사 금액 0
+  assert.equal(win(none).amount, 0);
+  assert.ok(win(none).lines.every((l) => l.info));
+
+  // 부분 교체 350만 · 전체 PVC 이중창 820만 · 프리미엄 시스템창호 1,320만 (30평 표준형)
+  assert.equal(win(of("partial")).amount, 3_500_000);
+  assert.equal(win(of("full")).amount, 8_200_000);
+  assert.equal(win(of("premium")).amount, 13_200_000);
+  assert.match(win(of("premium")).lines.map((l) => `${l.name} ${l.spec}`).join("|"), /시스템창호/);
+  assert.match(win(of("partial")).lines.map((l) => l.spec).join("|"), /부분 교체/);
+
+  // 카드에 보이는 금액(+350만 등) = 실제 총액 증가분
+  ["partial", "full", "premium"].forEach((key) => {
+    const q = of(key);
+    assert.equal(q.total - none.total, q.extraRows.find((r) => r.key === "sash").amount);
+  });
+
+  // 종류를 고르지 않고 켜면 전체 교체가 기본
+  assert.equal(of(null).total, of("full").total);
+  // 알 수 없는 값은 기본값으로 돌아간다
+  assert.equal(of("hack").total, of("full").total);
+  assert.equal(variantLabel(extras.find((e) => e.key === "sash"), { sash: "partial" }), "부분 교체");
+  assert.equal(variantOf(extras.find((e) => e.key === "sash"), {})?.key, "full");
+});
+
+test("중문은 초슬림 3연동·스윙·원슬라이딩 중에서 고른다", () => {
+  const none = quote(base);
+  const of = (variant) => quote({ ...base, extras: [...base.extras, "door"], variants: { door: variant } });
+  const amount = (key) => of(key).extraRows.find((r) => r.key === "door").amount;
+
+  assert.equal(amount("slim"), 1_200_000);
+  assert.equal(amount("swing"), 1_500_000);
+  assert.equal(amount("sliding"), 2_000_000);
+  assert.equal(of("slim").total - none.total, 1_200_000);
+  assert.match(groupOf(of("sliding"), "door").lines.map((l) => l.name).join("|"), /원슬라이딩/);
+  // 중문을 고르지 않으면 중문 금액 없이 도어공사만 남는다
+  assert.equal(none.extraRows.some((r) => r.key === "door"), false);
+});
+
+test("30평 표준 올수리 + 중문·부분창호는 오늘의집 평균(5~6천만 원대)에 들어온다", () => {
+  const typical = quote({
+    ...base,
+    extras: [...base.extras, "door", "sash"],
+    variants: { door: "slim", sash: "partial" },
+  });
+  assert.equal(typical.total, 63_583_500);
+  assert.ok(typical.total >= 50_000_000 && typical.total < 70_000_000, String(typical.total));
+  assert.deepEqual(typical.meta.variants, { sash: "partial", door: "slim" });
+  assert.equal(typical.extraRows.find((r) => r.key === "sash").label, "창호(샷시) 교체 — 부분 교체");
+});
+
+test("종류 선택은 등급·면적에 따라 함께 조정된다", () => {
+  const value = (variant) => quote({ ...base, grade: "고급형", extras: [...base.extras, "sash"], variants: { sash: variant } });
+  assert.ok(groupOf(value("partial"), "window").amount > 3_500_000);
+  assert.ok(groupOf(value("full"), "window").amount > 8_200_000);
+  const small = quote({ area: 18, rooms: 2, extras: ["sash"], variants: { sash: "full" } });
+  const big = quote({ area: 40, rooms: 4, extras: ["sash"], variants: { sash: "full" } });
+  assert.ok(groupOf(big, "window").amount > groupOf(small, "window").amount);
 });

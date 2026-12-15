@@ -837,6 +837,13 @@ footer.company{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 .countOut{display:inline-flex;align-items:baseline;justify-content:center;gap:.08em;min-width:2.9em;font-weight:750;color:#312e81;font-size:1.02em}
 .countBtn{width:1.95em;height:1.95em;padding:0;display:inline-grid;place-items:center;font-size:1.05em;font-weight:800;line-height:1;border-radius:8px;background:#f1f5f9}
 .countBtn:disabled{opacity:.38}
+/* 창호·중문처럼 종류를 고르는 항목의 선택지 (미선택 포함) */
+.variantRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3em;padding:.1em .05em .2em}
+.variantBtn{display:flex;flex-direction:column;align-items:flex-start;gap:.05em;padding:.42em .5em;border-radius:9px;background:#f4f6fa;border:1px solid #e5e9f2;font-size:.8em;font-weight:700;color:#3b3a48;text-align:left;line-height:1.25;letter-spacing:-.02em}
+.variantBtn small{font-size:.82em;font-weight:600;color:#6b7280;letter-spacing:-.02em}
+.variantBtn b{font-size:.9em;font-weight:800;color:#312e81}
+.variantBtn.on{background:#eef2ff;border-color:#6366f1;color:#312e81;box-shadow:inset 0 0 0 1px #6366f1}
+.variantBtn.on small{color:#4f46e5}
 .caseBlock{margin-top:.9vw;background:#ffffff;border-radius:14px;padding:.85em .95em}
 .caseHead{display:flex;align-items:center;justify-content:space-between;gap:.6em;flex-wrap:wrap}
 .caseHead h3{margin:0}
@@ -1511,6 +1518,9 @@ dialog .close{min-width:44px;min-height:44px;display:inline-flex;align-items:cen
   .counter{gap:6px;font-size:12px}
   .countBtn{width:40px;height:40px;font-size:16px;border-radius:10px}
   .countOut{min-width:2.6em;font-size:1.05em}
+  .variantRow{gap:6px}
+  .variantBtn{font-size:12px;min-height:44px;padding:.5em .55em}
+  .variantBtn small{font-size:11px}
   /* 평수 퀵 버튼 · 설문 하단 버튼 */
   .quick button,.svQuick button{min-height:42px;font-size:12px}
   .svPill{min-height:46px}

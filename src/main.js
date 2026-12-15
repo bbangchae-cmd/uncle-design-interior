@@ -48,6 +48,8 @@ import {
   regions,
   quote,
   extraAmount,
+  extraCount,
+  variantOf,
   furnitureAmount,
   getConfig,
   setConfig,
@@ -431,8 +433,15 @@ function includedList(q) {
         if (has("insulation")) items.push("아이소핑크 30T 확장 단열");
       }
       if (b.key === "wood") {
-        if (has("sash")) items.push("KCC 24mm 로이유리 샷시");
-        if (has("door")) items.push("초슬림 3연동 중문");
+        if (has("sash")) {
+          const sash = extras.find((e) => e.key === "sash");
+          items.push(`창호 ${variantOf(sash, m.variants)?.label || "교체"}`);
+        }
+        if (has("door")) {
+          const door = extras.find((e) => e.key === "door");
+          items.push(`현관 ${variantOf(door, m.variants)?.label || "중문"}`);
+        }
+        if (!has("sash")) items.push("기존 창호 유지 · 필름 리폼");
       }
       if (b.key === "etc") {
         if (has("aircon")) items.push("시스템에어컨");
@@ -508,6 +517,8 @@ const DEFAULT_STATE = {
   style: 0,
   extras: [...furnitureKeys],
   counts: { fan: 1, wardrobe: 1 },
+  // 종류를 고르는 추가 공정(창호·중문)의 선택: { sash: "partial"|"full"|"premium", door: "slim"|"swing"|"sliding" }
+  variants: {},
   // 희망 시공 일정: schedules 의 key + 선택 메모(예: "2027년 3월 초")
   schedule: "",
   scheduleNote: "",
@@ -522,6 +533,7 @@ const freshState = () => ({
   ...DEFAULT_STATE,
   extras: [...DEFAULT_STATE.extras],
   counts: { ...DEFAULT_STATE.counts },
+  variants: { ...DEFAULT_STATE.variants },
   processes: [...DEFAULT_STATE.processes],
   overrides: {},
   materials: {},
@@ -601,6 +613,15 @@ const sanitizeState = (raw) => {
       if (Number.isFinite(n) && n > 0) s.counts[k] = n;
     });
   }
+  // 종류 선택(창호·중문)은 그 항목이 실제로 고른 선택지일 때만 살립니다.
+  s.variants = {};
+  if (raw.variants && typeof raw.variants === "object") {
+    extras.forEach((e) => {
+      if (!Array.isArray(e.variants)) return;
+      const key = raw.variants[e.key];
+      if (e.variants.some((v) => v.key === key)) s.variants[e.key] = key;
+    });
+  }
   s.processes = Array.isArray(raw.processes)
     ? raw.processes.filter((k) => processes.some((p) => p.key === k))
     : [...DEFAULT_STATE.processes];
@@ -668,6 +689,7 @@ const planSignature = (s = state) =>
     st: s.style,
     ex: [...(s.extras || [])].sort(),
     cn: Object.fromEntries(Object.entries(s.counts || {}).sort()),
+    vr: Object.fromEntries(Object.entries(s.variants || {}).sort()),
     pr: [...(s.processes || [])].sort(),
     mt: Object.fromEntries(Object.entries(s.materials || {}).sort()),
   });
@@ -682,6 +704,7 @@ const planState = (s = state) => ({
   style: s.style,
   extras: [...(s.extras || [])],
   counts: { ...(s.counts || {}) },
+  variants: { ...(s.variants || {}) },
   processes: [...(s.processes || [])],
   materials: { ...(s.materials || {}) },
   schedule: s.schedule,
@@ -886,19 +909,32 @@ function extraRow(e) {
   const n = countOf(e);
   const price = priceOf(e);
   const total = Math.round(amountOf(e) / 10000).toLocaleString("ko-KR");
+  const variant = Array.isArray(e.variants) ? variantOf(e, state.variants) : null;
   const card = `<button type="button" class="extra${on ? " chosen" : ""}" data-do="extra-${e.key}">
-${I(e.icon)}<span class="exText"><strong>${e.label}</strong><small>${e.note}</small></span>
+${I(e.icon)}<span class="exText"><strong>${e.label}</strong><small>${on && variant ? `${variant.label} · ${variant.note}` : e.note}</small></span>
 <span class="exPrice">${price}</span></button>`;
-  if (!e.max) return card;
-  return `<div class="extraRow">${card}${
-    on
+  if (!e.max && !Array.isArray(e.variants)) return card;
+  const counter =
+    e.max && on
       ? `<div class="counter" role="group" aria-label="${e.label} 설치 ${e.unit}수">
 <button type="button" class="countBtn" data-do="count-${e.key}-down" aria-label="${e.unit}수 줄이기"${n <= 1 ? " disabled" : ""}>−</button>
 <output class="countOut"><b>${n}</b>${e.unit}</output>
 <button type="button" class="countBtn" data-do="count-${e.key}-up" aria-label="${e.unit}수 늘리기"${n >= e.max ? " disabled" : ""}>+</button>
 <small>${n > 1 ? `합계 +${total}만 · ` : ""}최대 ${e.max}${e.unit}</small></div>`
-      : ""
-  }</div>`;
+      : "";
+  return `<div class="extraRow">${card}${counter}${Array.isArray(e.variants) ? variantChips(e, on, variant) : ""}</div>`;
+}
+
+/** 창호·중문처럼 종류를 고르는 항목의 선택지 버튼 (미선택 포함). */
+function variantChips(e, on, current) {
+  const chosenKey = on ? current?.key : "none";
+  const chip = (key, label, note) =>
+    `<button type="button" class="variantBtn${chosenKey === key ? " on" : ""}" data-do="variant-${e.key}-${key}" aria-pressed="${chosenKey === key}">${label}${
+      note ? `<small>${note}</small>` : ""
+    }${key === "none" ? "" : `<b>+${Math.round(extraAmount(e, { ...state, counts: state.counts, variants: { ...state.variants, [e.key]: key } }) / 10000).toLocaleString("ko-KR")}만</b>`}</button>`;
+  return `<div class="variantRow" role="group" aria-label="${e.label} 종류">
+${chip("none", "미선택", on ? "" : e.note.replace("미선택하면 ", ""))}
+${e.variants.map((v) => chip(v.key, v.label, v.note)).join("")}</div>`;
 }
 
 function galleryHTML() {
@@ -2153,7 +2189,11 @@ function inquiryChips(inq) {
   const q = quote(s);
   const region = (regions.find((r) => r.key === s.region) || regions[0]).label;
   const opts = [
-    ...q.extraRows.map((e) => `${e.label.split(" (")[0]} ${e.count}${e.unit || ""}`.trim()),
+    ...q.extraRows.map((e) =>
+      e.variantLabel
+        ? `${e.label.split(" — ")[0]} ${e.variantLabel}`
+        : `${e.label.split(" (")[0]} ${e.count}${e.unit || ""}`.trim(),
+    ),
     ...q.furnitureRows.map((f) => `${f.label}${f.unit === "조" ? ` ${f.count}조` : ""}`),
   ];
   return {
@@ -2332,10 +2372,10 @@ ${admField("고급형", "grade-고급형", c.gradeRates["고급형"])}
 </fieldset>
 <fieldset><legend>추가 공정 기준비</legend>
 ${admField("확장·단열", "extra-insulation", man(c.extraBase.insulation))}
-${admField("KCC 샷시", "extra-sash", man(c.extraBase.sash))}
+${admField("창호 교체 기준가", "extra-sash", man(c.extraBase.sash))}
 ${admField("시스템에어컨", "extra-aircon", man(c.extraBase.aircon))}
 ${admField("실링팬 (대당)", "extra-fan", man(c.extraBase.fan))}
-${admField("현관 3연동 중문", "extra-door", man(c.extraBase.door))}
+${admField("현관 중문 기준가", "extra-door", man(c.extraBase.door))}
 </fieldset>
 <fieldset><legend>맞춤 가구 옵션</legend>
 ${admField("독립식 아일랜드", "furn-island", man(c.furniture.island))}
@@ -2722,6 +2762,23 @@ document.onclick = (e) => {
     const on = state.extras.includes(key);
     state.extras = on ? state.extras.filter((k) => k !== key) : [...state.extras, key];
     if (e?.max) state.counts = { ...state.counts, [key]: on ? 0 : e.defaultCount || 1 };
+    return render();
+  }
+  if (action.startsWith("variant-")) {
+    edited();
+    const [, key, variantKey] = action.match(/^variant-(.+)-([a-z]+)$/) || [];
+    const e = optionOf(key);
+    if (!e?.variants || !variantKey) return;
+    if (variantKey === "none") {
+      state.extras = state.extras.filter((k) => k !== key);
+      const next = { ...state.variants };
+      delete next[key];
+      state.variants = next;
+      return render();
+    }
+    if (!e.variants.some((v) => v.key === variantKey)) return;
+    state.variants = { ...state.variants, [key]: variantKey };
+    if (!state.extras.includes(key)) state.extras = [...state.extras, key];
     return render();
   }
   if (action.startsWith("count-")) {

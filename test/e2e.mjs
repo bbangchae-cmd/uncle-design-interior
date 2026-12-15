@@ -274,6 +274,110 @@ async function suite(label, viewport) {
   await showResult();
   check(`[${label}] 확장 해제 시 총액 원복`, (await totalNum()) === beforeExtra, `${await totalNum()}`);
 
+  /* ── 4-1. 창호·중문 종류 선택 (미선택 · 부분/전체/프리미엄 · 3연동/스윙/원슬라이딩) ── */
+  const toStep4 = async () => {
+    await home();
+    await next();
+    await next();
+    await next();
+  };
+  await toStep4();
+  const sashChips = page.locator('[data-do^="variant-sash-"]');
+  const doorChips = page.locator('[data-do^="variant-door-"]');
+  const chipTexts = (await sashChips.allTextContents()).join(" | ");
+  check(
+    `[${label}] 창호 선택지 4개(미선택 포함)`,
+    (await sashChips.count()) === 4 && (await page.locator('[data-do="variant-sash-none"]').count()) === 1,
+    String(await sashChips.count()),
+  );
+  check(
+    `[${label}] 중문 선택지 4개(미선택 포함)`,
+    (await doorChips.count()) === 4 && (await page.locator('[data-do="variant-door-none"]').count()) === 1,
+    String(await doorChips.count()),
+  );
+  check(
+    `[${label}] 창호 선택지 이름 노출`,
+    /미선택/.test(chipTexts) && /부분 교체/.test(chipTexts) && /전체 PVC 이중창/.test(chipTexts) && /프리미엄 시스템창호/.test(chipTexts),
+    chipTexts,
+  );
+  await showResult();
+  const noSash = await totalNum();
+  await toStep4();
+  const chipMan = async (sel) => wonToNum(await page.locator(`${sel} b`).innerText());
+  const partialMan = await chipMan('[data-do="variant-sash-partial"]');
+  await page.click('[data-do="variant-sash-partial"]');
+  await page.waitForTimeout(250);
+  await showResult();
+  const partialTotal = await totalNum();
+  check(
+    `[${label}] 창호 부분 교체 = 표시 금액만큼 총액 상승`,
+    partialTotal - noSash === partialMan * 10000 && partialMan > 0,
+    `${noSash} → ${partialTotal} / 표시 ${partialMan}만`,
+  );
+  await toStep4();
+  const fullMan = await chipMan('[data-do="variant-sash-full"]');
+  await page.click('[data-do="variant-sash-full"]');
+  await page.waitForTimeout(250);
+  await showResult();
+  const fullTotal = await totalNum();
+  await toStep4();
+  const premiumMan = await chipMan('[data-do="variant-sash-premium"]');
+  await page.click('[data-do="variant-sash-premium"]');
+  await page.waitForTimeout(250);
+  await showResult();
+  const premiumTotal = await totalNum();
+  check(
+    `[${label}] 창호 부분 < 전체 < 프리미엄 금액 순서`,
+    partialMan < fullMan && fullMan < premiumMan && partialTotal < fullTotal && fullTotal < premiumTotal,
+    `${partialMan}/${fullMan}/${premiumMan}만`,
+  );
+  check(
+    `[${label}] 프리미엄 창호도 표시 금액만큼 상승`,
+    premiumTotal - noSash === premiumMan * 10000,
+    `${noSash} → ${premiumTotal} / 표시 ${premiumMan}만`,
+  );
+  check(
+    `[${label}] 결과에 고른 창호 종류 표시`,
+    /프리미엄 시스템창호/.test(await page.locator(".inclList").first().innerText()),
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(500);
+  check(
+    `[${label}] 새로고침해도 창호 종류 유지`,
+    (await totalNum()) === premiumTotal &&
+      /프리미엄 시스템창호/.test(await page.locator(".inclList").first().innerText()),
+    String(await totalNum()),
+  );
+  await toStep4();
+  const doorMan = await chipMan('[data-do="variant-door-swing"]');
+  await page.click('[data-do="variant-door-swing"]');
+  await page.waitForTimeout(250);
+  await showResult();
+  const withDoor = await totalNum();
+  check(
+    `[${label}] 중문(스윙) = 표시 금액만큼 총액 상승`,
+    withDoor - premiumTotal === doorMan * 10000 && doorMan > 0,
+    `${premiumTotal} → ${withDoor} / 표시 ${doorMan}만`,
+  );
+  check(
+    `[${label}] 결과에 고른 중문 종류 표시`,
+    /스윙도어·양개 중문/.test(await page.locator(".inclList").first().innerText()),
+  );
+  await toStep4();
+  await page.click('[data-do="variant-door-none"]');
+  await page.click('[data-do="variant-sash-none"]');
+  await page.waitForTimeout(250);
+  await showResult();
+  check(
+    `[${label}] 창호·중문 미선택으로 되돌리면 총액 원복`,
+    (await totalNum()) === noSash,
+    `${await totalNum()} vs ${noSash}`,
+  );
+  check(
+    `[${label}] 미선택 시 결과에 '기존 창호 유지' 안내`,
+    /기존 창호 유지/.test(await page.locator(".inclList").first().innerText()),
+  );
+
   /* ── 5. 결과 화면 구성 ── */
   check(`[${label}] 예상 공정 일정 패널`, (await page.locator("#tlPanel").count()) === 1);
   const phases = await page.locator(".tlItem").count();

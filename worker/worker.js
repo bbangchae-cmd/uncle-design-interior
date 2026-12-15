@@ -231,6 +231,14 @@ function sanitizeState(raw) {
       materials[String(k).slice(0, 20)] = num(v, 0, 30, 0);
     });
   }
+  // 창호·중문처럼 종류를 고르는 항목의 선택지. 정해진 값만 저장합니다.
+  const variants = {};
+  const allowedVariants = { sash: ["partial", "full", "premium"], door: ["slim", "swing", "sliding"] };
+  if (s.variants && typeof s.variants === "object") {
+    Object.entries(allowedVariants).forEach(([key, keys]) => {
+      if (keys.includes(s.variants[key])) variants[key] = s.variants[key];
+    });
+  }
   return {
     building: ["아파트", "빌라·주택", "상가·사무실"].includes(s.building) ? s.building : "아파트",
     area: num(s.area, 8, 80, 30),
@@ -246,6 +254,7 @@ function sanitizeState(raw) {
       12,
     ),
     counts,
+    variants,
     processes: arr(
       s.processes,
       ["wallpaper", "flooring", "kitchen", "bath", "tile", "film", "electric", "door"],
@@ -324,6 +333,7 @@ function sampleInquiries() {
         scope: "full",
         extras: ["island", "aircon", "sash", "door"],
         counts: { aircon: 3 },
+        variants: { sash: "full", door: "slim" },
         preset: "hotel",
       },
     },
