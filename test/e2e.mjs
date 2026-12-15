@@ -129,9 +129,26 @@ async function suite(label, viewport) {
     await showResult();
   };
 
+  const restored = page.locator('.svBanner[role="status"]');
+  const storage = (key) => page.evaluate((k) => localStorage.getItem(k), key);
+  const checkStart = async (from) => {
+    check(`[${label}] ${from} → 설문 1단계`,
+      await page.locator("#survey.svFirst .svTitle").filter({ hasText: "어디에 있는" }).isVisible() &&
+      (await page.locator("#calc, .svChips, [data-total]").count()) === 0 &&
+      (await page.evaluate(() => window.scrollY)) === 0);
+    const view = JSON.parse(await storage("uncle-quote-view"));
+    check(`[${label}] ${from} → v1 형식과 시작 위치`,
+      view?.v === 1 && view.mode === "survey" && view.step === 1 && !!view.state);
+  };
+  const reloadToStart = async (from) => {
+    await page.reload({ waitUntil: "networkidle" });
+    await checkStart(from);
+  };
+
   /* ── 1. 첫 화면 ── */
   await fresh();
   await noHScroll("첫 화면");
+  check(`[${label}] 첫 방문 복원 안내 없음`, !(await restored.count()));
   check(`[${label}] 프리셋 4개 노출`, (await page.locator(".presetCard").count()) === 4);
   check(`[${label}] 손님에게 방식 탭 숨김`, (await page.locator(".modeTabs").count()) === 0);
   check(`[${label}] 첫 화면에 금액 미노출`, (await page.locator("[data-total]").count()) === 0);
@@ -177,6 +194,40 @@ async function suite(label, viewport) {
     `[${label}] 1단계에 희망 시공 일정 문구 없음`,
     !/희망 시공 일정/.test(await page.locator("#survey").innerText()),
   );
+
+  // 예전 상세 화면 위치는 무시하고 프리셋을 포함한 답변만 복원합니다.
+  await page.evaluate(() => {
+    localStorage.setItem("uncle-quote-view", JSON.stringify({
+      v: 1, mode: "detail", step: 5,
+      state: { region: "other", area: 47, rooms: 4, preset: "family" },
+    }));
+  });
+  await reloadToStart("예전 상세·5단계 저장값");
+  check(`[${label}] 이전 지역과 프리셋 복원 안내`,
+    await page.locator('[data-do="region-other"].on').isVisible() &&
+    (await restored.innerText()).includes("지난번에 고른 조건을 불러왔어요"));
+  await restored.locator('[data-do="banner-close"]').click();
+  check(`[${label}] 안내 닫기 후 지역 유지`,
+    !(await restored.count()) && await page.locator('[data-do="region-other"].on').isVisible());
+  await next();
+  check(`[${label}] 이전 평수와 방 개수 유지`,
+    (await page.locator("#svAreaOut").innerText()).includes("47평") &&
+    await page.locator('[data-do="rooms-4"].on').isVisible());
+  await page.locator("#areaRange").evaluate((el) => {
+    el.value = "42";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.goto(base, { waitUntil: "networkidle" });
+  await checkStart("2단계에서 재접속");
+  await next();
+  check(`[${label}] 슬라이더 조정 직후 재접속해도 평수 유지`,
+    (await page.locator("#svAreaOut").innerText()).includes("42평"));
+  await reloadToStart("2단계 새로고침");
+  await restored.locator('[data-do="sv-restart"]').click();
+  check(`[${label}] 처음부터 → 기본 지역과 안내 제거`,
+    !(await restored.count()) && await page.locator('[data-do="region-busan"].on').isVisible());
+  await reloadToStart("처음부터 직후 새로고침");
+  check(`[${label}] 초기화한 기본값에는 안내 없음`, !(await restored.count()));
 
   /* ── 2. 프리셋 ── */
   await page.click('[data-do="preset-family"]');
@@ -315,6 +366,12 @@ async function suite(label, viewport) {
   );
   check(`[${label}] 고른 날짜 표기 일치`, hintText.includes(`/${pickedDay} 시작`), hintText);
 
+  await reloadToStart("일정 선택 4단계 새로고침");
+  await next();
+  await next();
+  await next();
+  check(`[${label}] 4단계에서 고른 시작일 유지`, (await page.locator(".calDay.on").getAttribute("data-do")) === pickedKey);
+
   // 실링팬 대수: 카드 금액은 대당 단가 그대로, 합계는 카운터에 표시
   await page.click('[data-do="extra-fan"]');
   await page.waitForTimeout(220);
@@ -343,12 +400,12 @@ async function suite(label, viewport) {
     /시공 희망 .*시작\)/.test(chipsWithDate) && /완공 예상/.test(chipsWithDate),
     chipsWithDate.replace(/\n/g, " | "),
   );
-  await page.reload({ waitUntil: "networkidle" });
-  await page.waitForTimeout(450);
+  await reloadToStart("일정 선택 결과 새로고침");
+  await toResult();
   const chipsAfterReload = await page.locator(".svChips").innerText();
   check(
     `[${label}] 새로고침해도 희망 일정 유지`,
-    /시공 희망 .*시작\)/.test(chipsAfterReload),
+    chipsAfterReload === chipsWithDate && (await totalNum()) === baseTotal,
     chipsAfterReload.replace(/\n/g, " | "),
   );
   // '아직 미정'을 누르면 일정이 비워집니다.
@@ -358,7 +415,7 @@ async function suite(label, viewport) {
   await next();
   check(
     `[${label}] 저장된 일정이 달력에도 강조`,
-    (await page.locator(".calDay.on").count()) === 1,
+    (await page.locator(".calDay.on").getAttribute("data-do")) === pickedKey,
   );
   await page.click('[data-do="sched-clear"]');
   await page.waitForTimeout(220);
@@ -407,15 +464,14 @@ async function suite(label, viewport) {
     (totalAir3 - totalAir2) / 10000 === man(airPrice3) - man(airPrice2) && totalAir3 > totalAir2,
     `${totalAir2} → ${totalAir3} / 카드 ${airPrice2} → ${airPrice3}`,
   );
-  check(
-    `[${label}] 새로고침해도 에어컨 대수 유지`,
-    await (async () => {
-      await page.reload({ waitUntil: "networkidle" });
-      await page.waitForTimeout(500);
-      return (await totalNum()) === totalAir3;
-    })(),
-    `${await totalNum()} vs ${totalAir3}`,
-  );
+  await reloadToStart("에어컨 선택 결과 새로고침");
+  await next();
+  await next();
+  await next();
+  check(`[${label}] 복원한 에어컨 3대`,
+    /3\s*대/.test(await page.locator('[data-do="count-aircon-up"]').locator("xpath=..").innerText()));
+  await showResult();
+  check(`[${label}] 에어컨 3대 총액 유지`, (await totalNum()) === totalAir3);
   // 원래대로 에어컨을 끄고 이어서 진행
   await home();
   await next();
@@ -522,8 +578,8 @@ async function suite(label, viewport) {
     `[${label}] 결과에 고른 창호 종류 표시`,
     /프리미엄 시스템창호/.test(await page.locator(".inclList").first().innerText()),
   );
-  await page.reload({ waitUntil: "networkidle" });
-  await page.waitForTimeout(500);
+  await reloadToStart("창호 선택 결과 새로고침");
+  await toResult();
   check(
     `[${label}] 새로고침해도 창호 종류 유지`,
     (await totalNum()) === premiumTotal &&
@@ -638,6 +694,10 @@ async function suite(label, viewport) {
   check(`[${label}] 자재 차액 합계 표시`, (await page.locator("[data-mat-delta]").count()) === 1);
   check(`[${label}] 포함 자재 목록에 선택 자재 반영`, /신한벽지|개나리|LX지인/.test(await page.locator("#inclPanel").innerText()));
   const planOneTotal = await totalNum();
+  await reloadToStart("자재 변경 직후 새로고침");
+  await toResult();
+  check(`[${label}] 자재 선택과 총액 유지`, (await totalNum()) === planOneTotal &&
+    /신한벽지|개나리|LX지인/.test(await page.locator("#inclPanel").innerText()));
 
   /* ── 7. 비교함 ── */
   await page.click('[data-do="plan-save"]');
@@ -712,19 +772,24 @@ async function suite(label, viewport) {
   await page.waitForTimeout(450);
   check(`[${label}] 배경 클릭으로 팝업 닫힘`, (await page.locator("dialog[open]").count()) === 0);
 
-  /* ── 9. 새로고침 후 이어서 ── */
-  await page.reload({ waitUntil: "networkidle" });
-  await page.waitForTimeout(450);
-  check(
-    `[${label}] 새로고침 후 결과 유지`,
-    /예상 견적이 나왔습니다/.test(await page.locator(".svTitle").first().innerText()),
-  );
-  check(`[${label}] 새로고침 후 총액 유지`, (await totalNum()) === planOneTotal, `${await totalNum()} vs ${planOneTotal}`);
+  /* ── 9. 결과에서 새로고침하면 1단계로 돌아가고 답변만 유지 ── */
+  const compareBefore = await storage("uncle-quote-compare-v2");
+  await page.locator('header [data-do="save"]').click();
+  await page.click('[data-do="store"]');
+  // 저장 완료 창을 닫을 때 발생하는 history.back()이 끝난 뒤 새로고침합니다.
+  await Promise.all([page.waitForEvent("framenavigated"), page.keyboard.press("Escape")]);
+  const projectBefore = await storage("project-");
+  await reloadToStart("결과 5단계 새로고침");
+  check(`[${label}] 비교함 저장값 보존`, JSON.parse(compareBefore)?.length === 1 &&
+    (await storage("uncle-quote-compare-v2")) === compareBefore);
+  check(`[${label}] 내 프로젝트 보존`, !!JSON.parse(projectBefore)?.state &&
+    (await storage("project-")) === projectBefore);
+  check(`[${label}] 1단계 복원 안내와 처음부터 버튼`,
+    (await restored.innerText()).includes("지난번에 고른 조건을 불러왔어요") &&
+    await restored.getByRole("button", { name: "처음부터" }).isVisible());
+  await toResult();
+  check(`[${label}] 다시 진행한 결과 총액 유지`, (await totalNum()) === planOneTotal);
   check(`[${label}] 제거된 체크리스트는 새로고침 후에도 없음`, (await page.locator("#ckPanel").count()) === 0);
-  check(
-    `[${label}] 복원 안내 배너`,
-    (await page.locator(".svBanner").count()) === 0 || /불러왔어요/.test(await page.locator(".svBanner").first().innerText()),
-  );
 
   /* ── 10. 다시 고르기 → 기본값 ── */
   await page.click('[data-do="sv-restart"]');
@@ -800,6 +865,8 @@ async function suite(label, viewport) {
     check(`[${label}] 주요 버튼 40px 이상`, small.length === 0, small.join(" / "));
   }
 
+  await reloadToStart("손님 상세 견적 새로고침");
+
   /* ── 15. 관리자 진입 동선 (메뉴·해더·주소·로그인 유지) ── */
   await fresh();
   // (a) 한 번에 들어가는 버튼: 휴대폰은 메뉴 맨 위, 데스크톱은 상단 해더
@@ -866,9 +933,14 @@ async function suite(label, viewport) {
       `[${label}] 조정값 이 기기에 저장`,
       (await page.evaluate(() => localStorage.getItem("uncle-quote-amount-overrides")))?.includes(String(beforeAmt + 1000000)),
     );
-    // 새로고침: 비밀번호를 다시 묻지 않고 관리자 화면 유지 + 조정 금액 유지
-    await page.reload({ waitUntil: "networkidle" });
-    await page.waitForTimeout(1500);
+    const overridesBefore = await storage("uncle-quote-amount-overrides");
+    await page.keyboard.press("Escape");
+    await page.click('header [data-do="mode-detail"]');
+    await page.waitForSelector("#calc");
+    check(`[${label}] 관리자 상세 견적 전환`, await page.locator('.modeBtn.on[data-do="mode-detail"]').isVisible());
+    await reloadToStart("관리자 상세 견적 새로고침");
+    check(`[${label}] 관리자 조정 금액 저장값 보존`,
+      !!overridesBefore && (await storage("uncle-quote-amount-overrides")) === overridesBefore);
     check(
       `[${label}] 새로고침 후 비밀번호 없이 관리자`,
       (await page.locator("#adminPw").count()) === 0 && (await page.locator(".modeTabs").count()) === 1,
@@ -956,6 +1028,10 @@ async function suite(label, viewport) {
   }
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
+
+  await page.goto(base + "?admin=1", { waitUntil: "networkidle" });
+  check(`[${label}] ?admin=1 로그아웃 시 로그인 창`, await page.locator("#adminPw").isVisible());
+  await page.keyboard.press("Escape");
 
   // (c) #admin 주소 (로그아웃 상태)
   await page.goto(base + "#admin", { waitUntil: "networkidle" });
